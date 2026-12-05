@@ -416,6 +416,10 @@ type ClaudeUserSettings = {
   modelSettings?: Record<string, { effortLevel?: unknown }>;
 };
 
+const normalizeCapabilityKey = (modelId: string): string => (
+  modelId.trim().toLowerCase().replace(/\[1m\]$/i, '')
+);
+
 const parseModelCapabilitiesMap = (raw: unknown): Map<string, Set<string>> => {
   const map = new Map<string, Set<string>>();
   if (typeof raw !== 'string' || !raw.trim()) {
@@ -438,7 +442,12 @@ const parseModelCapabilitiesMap = (raw: unknown): Map<string, Set<string>> => {
       .map((item) => item.trim().toLowerCase())
       .filter(Boolean);
     if (modelId && caps.length > 0) {
-      map.set(modelId, new Set(caps));
+      const capSet = new Set(caps);
+      map.set(modelId, capSet);
+      const normalizedKey = normalizeCapabilityKey(modelId);
+      if (normalizedKey && !map.has(normalizedKey)) {
+        map.set(normalizedKey, capSet);
+      }
     }
   }
 
@@ -534,7 +543,7 @@ export const loadClaudeModelsFromSettings = async (
         : undefined;
       const effort = buildEffortFromCapabilities(
         modelId,
-        capabilitiesMap.get(modelId),
+        capabilitiesMap.get(modelId) ?? capabilitiesMap.get(normalizeCapabilityKey(modelId)),
         modelSettings[modelId]?.effortLevel,
       );
 
