@@ -39,7 +39,16 @@ test('capability effort levels cover every level a curated model declares', () =
 });
 
 
-test('side questions are supported by claude, codex and opencode, not by cursor', () => {
+test('AGY exposes headless chat controls but not interactive permission requests', () => {
+  const capabilities = providerCapabilitiesService.getProviderCapabilities('agy');
+  assert.deepEqual(capabilities.permissionModes, ['default', 'acceptEdits', 'plan', 'bypassPermissions']);
+  assert.deepEqual(capabilities.effortLevels, ['low', 'medium', 'high', 'xhigh', 'max']);
+  assert.equal(capabilities.supportsEffort, true);
+  assert.equal(capabilities.supportsAbort, true);
+  assert.equal(capabilities.supportsPermissionRequests, false);
+});
+
+test('side questions are supported by claude, codex and opencode, not by cursor or agy', () => {
   // Cursor has no headless way to ask on the side; its menu then offers only
   // Queue · Stop / Send anyway.
   const expected: Record<LLMProvider, boolean> = {

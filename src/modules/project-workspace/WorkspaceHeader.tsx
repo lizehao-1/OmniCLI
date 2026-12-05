@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Terminal } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -18,6 +18,7 @@ type WorkspaceHeaderProps = {
   shouldShowBrowserTab: boolean;
   isMobile: boolean;
   onMenuClick: () => void;
+  onContinueInShell?: () => void;
   /** Persists a new title for a session; resolves false when the backend refuses it. */
   onRenameSession: (sessionId: string, summary: string) => Promise<boolean>;
 };
@@ -32,6 +33,7 @@ export default function WorkspaceHeader({
   shouldShowBrowserTab,
   isMobile,
   onMenuClick,
+  onContinueInShell,
   onRenameSession,
 }: WorkspaceHeaderProps) {
   const { t } = useTranslation();
@@ -108,6 +110,13 @@ export default function WorkspaceHeader({
             onRenameSession={onRenameSession}
           />
           <WorkspaceConnectionStatus />
+          {onContinueInShell && (
+            <button type="button" onClick={onContinueInShell}
+              className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-purple-700 hover:bg-muted dark:text-purple-300">
+              <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
+              {t('chat:shell.actions.continueInShell')}
+            </button>
+          )}
         </div>
 
         <div className="-mx-3 min-w-0 sm:mx-0 sm:flex-1">

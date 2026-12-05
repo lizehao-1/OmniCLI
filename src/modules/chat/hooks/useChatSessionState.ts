@@ -686,7 +686,6 @@ export function useChatSessionState({
   // visible. Only persisted-history HTTP traffic is visibility-gated below.
   useEffect(() => {
     if (!selectedSession || !selectedProject || !ws) return;
-    if ((selectedSession.provider ?? selectedSession.__provider) === 'agy') return;
 
     statusCheckSentAtRef.current.set(selectedSession.id, Date.now());
     sendMessage({
@@ -980,26 +979,25 @@ export function useChatSessionState({
 
   // Initial token usage fetch for providers with file-backed usage data.
   useEffect(() => {
-    if (!selectedSession?.id || (selectedSession.provider ?? selectedSession.__provider) === 'agy') {
+    const sessionId = selectedSession?.id;
+    if (!sessionId) {
       setTokenBudget(null);
       return;
     }
+    let cancelled = false;
     const fetchInitialTokenUsage = async () => {
       try {
         // The provider module resolves storage and provider details from the session id.
-        const response = await api.providers.sessionTokenUsage(selectedSession.id);
-        if (response.ok) {
-          const payload = await response.json();
-          setTokenBudget(payload.data ?? null);
-        } else {
-          setTokenBudget(null);
-        }
+        const response = await api.providers.sessionTokenUsage(sessionId);
+        const payload = response.ok ? await response.json() : null;
+        if (!cancelled) setTokenBudget(payload?.data ?? null);
       } catch (error) {
         console.error('Failed to fetch initial token usage:', error);
       }
     };
-    fetchInitialTokenUsage();
-  }, [selectedSession?.id, selectedSession?.provider, selectedSession?.__provider]);
+    void fetchInitialTokenUsage();
+    return () => { cancelled = true; };
+  }, [selectedSession?.id]);
 
   const visibleMessages = useMemo(() => {
     if (chatMessages.length <= visibleMessageCount) return chatMessages;

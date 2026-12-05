@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import type { ComponentType } from 'react';
 
-import type { FileStatusCode, InteractiveProvider, McpProvider, McpScope, McpTransport, SettingsMainTab } from '@/shared/types';
+import type { FileStatusCode, ConfigurableProvider, McpProvider, McpScope, McpTransport, SettingsMainTab } from '@/shared/types';
 import type { UserPreferenceKey } from '@/shared/userSettings';
 
 /** The four buckets the git changes view sorts working-tree files into. */
@@ -37,6 +37,19 @@ export const SIDEBAR_AGENTS = [
   { provider: 'codex', short: 'GPT', label: 'Codex (GPT)' },
   { provider: 'cursor', short: 'Cursor', label: 'Cursor' },
   { provider: 'opencode', short: 'OpenCode', label: 'OpenCode' },
+] as const;
+
+// ---------------------------
+
+//----------------- CHAT PROVIDERS ------------
+
+/** Providers offered for new chats, with model-picker group and display names. */
+export const CHAT_PROVIDERS = [
+  { id: 'claude', name: 'Anthropic', label: 'Claude' },
+  { id: 'codex', name: 'OpenAI', label: 'Codex' },
+  { id: 'cursor', name: 'Cursor', label: 'Cursor' },
+  { id: 'opencode', name: 'OpenCode', label: 'OpenCode' },
+  { id: 'agy', name: 'AGY (Antigravity)', label: 'Antigravity' },
 ] as const;
 
 // ---------------------------
@@ -245,7 +258,7 @@ export const CODE_EDITOR_DEFAULTS = {
  * writes it yet: without the entry the lookup would fall through to Claude's
  * key and OpenCode sessions would silently inherit Claude's `skipPermissions`.
  */
-export const PROVIDER_PERMISSION_PREFERENCE_KEYS: Record<InteractiveProvider, UserPreferenceKey> = {
+export const PROVIDER_PERMISSION_PREFERENCE_KEYS: Record<ConfigurableProvider, UserPreferenceKey> = {
   claude: 'claudePermissions',
   cursor: 'cursorPermissions',
   codex: 'codexPermissions',

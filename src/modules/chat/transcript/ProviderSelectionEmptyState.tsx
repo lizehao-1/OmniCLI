@@ -25,13 +25,7 @@ import {
 import ModelGroupList, { type ModelGroup } from "@/modules/chat/composer/ModelGroupList";
 import ModelLibraryPanel from "@/modules/chat/modals/ModelLibraryPanel";
 import { writeSelectedProvider } from '@/shared/selectedProvider';
-
-const PROVIDER_META: { id: LLMProvider; name: string }[] = [
-  { id: "claude", name: "Anthropic" },
-  { id: "codex", name: "OpenAI" },
-  { id: "cursor", name: "Cursor" },
-  { id: "opencode", name: "OpenCode" },
-];
+import { CHAT_PROVIDERS } from '@/shared/constants';
 
 const MOD_KEY =
   typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
@@ -71,14 +65,6 @@ function getModelConfig(
 ): ProviderModelsDefinition {
   const entry = catalog[p];
   return entry ?? { OPTIONS: [], DEFAULT: "" };
-}
-
-function getProviderDisplayName(p: LLMProvider) {
-  if (p === "claude") return "Claude";
-  if (p === "cursor") return "Cursor";
-  if (p === "codex") return "Codex";
-  if (p === "opencode") return "OpenCode";
-  return "Claude";
 }
 
 /**
@@ -123,7 +109,7 @@ export default function ProviderSelectionEmptyState({
 
   /** One collapsible branch per provider, in the order the picker lists them. */
   const visibleProviderGroups = useMemo<ModelGroup[]>(
-    () => PROVIDER_META.map((meta) => ({
+    () => CHAT_PROVIDERS.map((meta) => ({
       key: meta.id,
       provider: meta.id,
       name: meta.name,
@@ -138,7 +124,7 @@ export default function ProviderSelectionEmptyState({
    * rather than promising built-in models there.
    */
   const customOnlyGroupNames = useMemo(
-    () => PROVIDER_META
+    () => CHAT_PROVIDERS
       .filter((meta) => {
         const catalog = providerModelCatalog[meta.id];
         return catalog?.CUSTOM_MODELS_ONLY === true && catalog.OPTIONS.some((option) => option.isCustom);
@@ -163,7 +149,6 @@ export default function ProviderSelectionEmptyState({
 
   const handleModelSelect = useCallback(
     (providerId: LLMProvider, modelValue: string) => {
-      if (providerId === 'agy') return;
       setProvider(providerId);
       writeSelectedProvider(providerId);
       setProviderModel(providerId, modelValue);
@@ -182,14 +167,6 @@ export default function ProviderSelectionEmptyState({
     setModelLibraryOpen(false);
     setPickerOpen(true);
   };
-
-  if (provider === 'agy') {
-    return (
-      <p className="mt-8 text-center text-sm text-muted-foreground">
-        {t('agyHistory.empty')}
-      </p>
-    );
-  }
 
   if (!selectedSession && !currentSessionId) {
     return (
@@ -219,7 +196,7 @@ export default function ProviderSelectionEmptyState({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1">
                       <span className="text-xs font-semibold text-foreground">
-                        {getProviderDisplayName(provider)}
+                        {CHAT_PROVIDERS.find(({ id }) => id === provider)?.label}
                       </span>
                       <span className="text-xs text-muted-foreground">·</span>
                       <span className="truncate text-xs text-foreground">
@@ -325,6 +302,10 @@ export default function ProviderSelectionEmptyState({
           <p className="mt-4 text-center text-sm text-muted-foreground/70">
             {
               {
+                agy: t("providerSelection.readyPrompt.agy", {
+                  model: currentModelLabel,
+                  defaultValue: "Ready with Antigravity {{model}}",
+                }),
                 claude: t("providerSelection.readyPrompt.claude", {
                   model: providerModels.claude,
                 }),

@@ -7,8 +7,8 @@ import type { NavigateFunction } from 'react-router-dom';
 /** Identifies which coding-agent CLI backs a session, project selection or model list. */
 export type LLMProvider = 'claude' | 'cursor' | 'codex' | 'opencode' | 'agy';
 
-/** Providers that accept Web Chat input and have configurable CLI accounts. */
-export type InteractiveProvider = Exclude<LLMProvider, 'agy'>;
+/** Providers with in-app account and CLI configuration; AGY uses its own CLI login. */
+export type ConfigurableProvider = Exclude<LLMProvider, 'agy'>;
 
 /** One selectable model in a provider's model menu, including its optional reasoning-effort choices. */
 export type ProviderModelOption = {
@@ -1246,7 +1246,7 @@ export type CommitGraphRow = {
 //----------------- MCP SERVERS ------------
 
 /** The LLM provider whose MCP server configuration is being read or written; use it to key provider-specific MCP capabilities such as supported scopes and transports. */
-export type McpProvider = InteractiveProvider;
+export type McpProvider = ConfigurableProvider;
 
 /** Where an MCP server definition is stored - the user's global provider config, Claude's project-local config, or a project workspace config - and therefore which config file a read or write targets. */
 export type McpScope = 'user' | 'local' | 'project';
@@ -1445,7 +1445,7 @@ export type ProviderAuthStatus = {
 };
 
 /** Account states for the interactive providers offered by onboarding and settings. */
-export type ProviderAuthStatusMap = Record<InteractiveProvider, ProviderAuthStatus>;
+export type ProviderAuthStatusMap = Record<ConfigurableProvider, ProviderAuthStatus>;
 
 // ---------------------------
 
@@ -1512,7 +1512,7 @@ export type AgentContext = {
 export type SettingsMainTab = 'agents' | 'appearance' | 'git' | 'api' | 'voice' | 'tasks' | 'browser' | 'notifications' | 'plugins' | 'about';
 
 /** An interactive CLI configurable on the agent settings screen. */
-export type AgentProvider = InteractiveProvider;
+export type AgentProvider = ConfigurableProvider;
 
 /** One category of per-agent configuration in the agents settings tab (account, permissions, MCP servers or skills); use it to key which panel the tab renders. */
 export type AgentCategory = 'account' | 'permissions' | 'mcp' | 'skills';
@@ -1897,7 +1897,7 @@ type SnippetHighlight = {
 //----------------- PROVIDER SKILLS ------------
 
 /** The LLM provider whose skills are being listed, uploaded or deleted; use it to target the provider-specific skills endpoints. */
-export type SkillsProvider = InteractiveProvider;
+export type SkillsProvider = ConfigurableProvider;
 
 /** Where a skill was discovered - the user's home directory, a project, a plugin, the repository, an admin location, or the built-in system set - used to group, order and label skills and to decide whether one can be deleted. */
 export type SkillsScope = 'user' | 'project' | 'plugin' | 'repo' | 'admin' | 'system';

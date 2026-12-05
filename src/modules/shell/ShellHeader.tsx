@@ -20,6 +20,9 @@ type ShellHeaderProps = {
   restartTitle: string;
   disableRestart: boolean;
   onQuickLaunch?: (command: string) => void;
+  canQuickLaunch: boolean;
+  resumeCommand: string | null;
+  resumeUnavailable: boolean;
 };
 
 /** Rendered by Shell above the terminal to show connection status, quick-launch and connection actions, and the theme restart hint. */
@@ -42,6 +45,9 @@ export default function ShellHeader({
   restartTitle,
   disableRestart,
   onQuickLaunch,
+  canQuickLaunch,
+  resumeCommand,
+  resumeUnavailable,
 }: ShellHeaderProps) {
   const { t } = useTranslation('chat');
   return (
@@ -68,7 +74,7 @@ export default function ShellHeader({
               <button
                 key={agent}
                 type="button"
-                disabled={!isConnected}
+                disabled={!canQuickLaunch}
                 onClick={() => onQuickLaunch(command)}
                 title={t('shell.actions.quickLaunch', { command })}
                 className={`inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-medium text-white focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${agent === 'agy' ? 'bg-purple-700 hover:bg-purple-800' : 'bg-orange-700 hover:bg-orange-800'}`}
@@ -78,6 +84,16 @@ export default function ShellHeader({
               </button>
             );
           })}
+
+          {onQuickLaunch && resumeCommand && (
+            <button type="button" disabled={!canQuickLaunch} onClick={() => onQuickLaunch(resumeCommand)}
+              title={t('shell.actions.quickLaunch', { command: resumeCommand })}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-purple-700 px-3 text-xs font-medium text-white hover:bg-purple-800 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
+              <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
+              {t('shell.actions.resumeAgy')}
+            </button>
+          )}
+          {resumeUnavailable && <span role="status" className="text-xs text-muted-foreground">{t('shell.actions.resumeUnavailable')}</span>}
 
           {isConnected && (
             <button

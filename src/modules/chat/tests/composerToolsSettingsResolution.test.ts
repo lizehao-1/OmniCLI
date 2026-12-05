@@ -29,24 +29,28 @@ const SESSION: ProjectSession = { id: 'session-1' };
 
 type SentMessage = {
   type: string;
+  sessionId?: string;
   options?: {
+    model?: string;
+    effort?: string;
+    permissionMode?: PermissionMode;
     toolsSettings?: { allowedTools?: string[]; skipPermissions?: boolean };
     skipPermissions?: boolean;
   };
 };
 
 /** Sends one message through the real submit path and returns its `chat.send` options. */
-const submitAndCollect = async (provider: LLMProvider) => {
+const submitAndCollect = async (provider: LLMProvider, session: ProjectSession | null = SESSION, mode: PermissionMode = 'default') => {
   const sent: SentMessage[] = [];
   const view = renderHook(() =>
     useChatComposerState({
       selectedProject: PROJECT,
-      selectedSession: SESSION,
-      currentSessionId: SESSION.id,
+      selectedSession: session,
+      currentSessionId: session?.id ?? null,
       provider,
-      permissionMode: 'default',
+      permissionMode: mode,
       cyclePermissionMode: () => undefined,
-      resolvePermissionModeForProvider: () => 'default' as PermissionMode,
+      resolvePermissionModeForProvider: () => mode,
       currentProviderModel: 'test-model',
       currentProviderEffort: 'medium',
       isLoading: false,
@@ -121,8 +125,25 @@ afterEach(() => {
   localStorage.clear();
 });
 
-test('programmatic submit cannot send to an AGY history session', async () => {
-  assert.deepEqual(await submitAndCollect('agy'), []);
+test.each(['new', 'existing'])('a %s AGY session sends its model, effort and permission mode without tool overrides', async (kind) => {
+  seedAllProviderSettings();
+  const created: unknown[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === '/api/providers/sessions' && init?.method === 'POST') {
+      created.push(JSON.parse(String(init.body)));
+      return Response.json({ success: true, data: { sessionId: 'allocated-agy' } });
+    }
+    return Response.json([]);
+  }));
+  const selection = { model: 'test-model', effort: 'medium', permissionMode: 'plan' };
+  const sent = await submitAndCollect('agy', kind === 'new' ? null : { ...SESSION, provider: 'agy' }, 'plan');
+  const sends = sent.filter(({ type }) => type === 'chat.send');
+  assert.equal(sends.length, 1);
+  assert.equal(sends[0].sessionId, kind === 'new' ? 'allocated-agy' : SESSION.id);
+  const options = sends[0].options ?? {};
+  assert.deepEqual({ model: options.model, effort: options.effort, permissionMode: options.permissionMode }, selection);
+  assert.ok(!('toolsSettings' in options) && !('skipPermissions' in options));
+  assert.deepEqual(created, kind === 'new' ? [{ provider: 'agy', projectPath: PROJECT.fullPath, initialMessage: 'hello', ...selection }] : []);
 });
 
 test.each<[LLMProvider, string]>([

@@ -16,6 +16,7 @@ vi.mock('@/modules/shell/utils/socket', async (importOriginal) => ({
 }));
 
 class FakeSocket {
+  static OPEN = 1;
   static last: FakeSocket | null = null;
 
   readyState = 1;
@@ -40,15 +41,16 @@ class FakeSocket {
 
 const ref = <T,>(value: T): MutableRefObject<T> => ({ current: value });
 
-function renderConnection() {
+function renderConnection(isPlainShell = false) {
   const write = vi.fn();
   const clearTerminalScreen = vi.fn();
   const closeSocket = vi.fn();
   const terminalRef = ref({ write, cols: 80, rows: 24 } as unknown as Terminal | null);
+  const wsRef = ref<WebSocket | null>(null);
 
   const view = renderHook(() =>
     useShellConnection({
-      wsRef: ref<WebSocket | null>(null),
+      wsRef,
       terminalRef,
       fitAddonRef: ref({ fit: vi.fn() } as unknown as FitAddon | null),
       selectedProjectRef: ref<Project | null | undefined>({
@@ -57,7 +59,7 @@ function renderConnection() {
       } as Project),
       selectedSessionRef: ref<ProjectSession | null | undefined>(null),
       initialCommandRef: ref<string | null | undefined>(null),
-      isPlainShellRef: ref(false),
+      isPlainShellRef: ref(isPlainShell),
       bypassPermissionsRef: ref(false),
       isDarkModeRef: ref(true),
       onProcessCompleteRef: ref<((exitCode: number) => void) | null | undefined>(null),
@@ -80,11 +82,13 @@ function renderConnection() {
 
 describe('shell socket error frames', () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     FakeSocket.last = null;
     vi.stubGlobal('WebSocket', FakeSocket);
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -133,5 +137,31 @@ describe('shell socket error frames', () => {
     });
 
     expect(write).toHaveBeenCalledWith('hello');
+  });
+
+  it.each([
+    '\x1b[36mInteractive shell ready in: /tmp/gone\x1b[0m\r\n',
+    '\x1b[36m[Reconnected to existing session]\x1b[0m\r\n',
+  ])('waits for the server spawn or reattach banner before enabling launches', (banner) => {
+    const { view, socket } = renderConnection(true);
+    act(() => vi.runAllTimers());
+    expect(JSON.parse(socket.sent[0]).type).toBe('init');
+    expect(view.result.current.isConnected).toBe(true);
+    expect(view.result.current.isPtyReady).toBe(false);
+    act(() => socket.onmessage?.({ data: JSON.stringify({ type: 'output', data: banner }) }));
+    expect(view.result.current.isPtyReady).toBe(true);
+    act(() => socket.onmessage?.({ data: JSON.stringify({ type: 'output', data: '\r\n\x1b[33mProcess exited with code 0\x1b[0m\r\n' }) }));
+    expect(view.result.current.isPtyReady).toBe(false);
+  });
+
+  it.each([
+    { type: 'error', message: 'Invalid project path' },
+    { type: 'output', data: '\r\n\x1b[31mError: failed to spawn\x1b[0m\r\n' },
+  ])('never treats later terminal text on a failed init as an acknowledgement', (failure) => {
+    const { view, socket } = renderConnection(true);
+    act(() => vi.runAllTimers());
+    act(() => socket.onmessage?.({ data: JSON.stringify(failure) }));
+    act(() => socket.onmessage?.({ data: JSON.stringify({ type: 'output', data: '\x1b[36m[Reconnected to existing session]\x1b[0m\r\n' }) }));
+    expect(view.result.current.isPtyReady).toBe(false);
   });
 });

@@ -5,8 +5,7 @@ import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 
 import { sessionsDb } from '@/modules/database/index.js';
-import type { IProviderSessionSynchronizer } from '@/shared/interfaces.js';
-import { normalizeSessionName, resolveAgyTranscriptPath } from '@/shared/utils.js';
+import { normalizeSessionName, resolveAgyTranscriptPath, type IProviderSessionSynchronizer } from '@/shared/index.js';
 
 type SummaryRow = {
   conversation_id: string;
@@ -100,9 +99,14 @@ export class AgySessionSynchronizer implements IProviderSessionSynchronizer {
       return null;
     }
     const title = row.title?.trim() || row.preview?.trim().split(/\r?\n/, 1)[0];
+    // The app already knows where its chat runs. A native summary can have
+    // only a temporary workspace (or none), which must not move a resumed run.
+    const bound = sessionsDb.getSessionByProviderSessionId(id);
+    const project = bound?.provider === 'agy' && bound.session_id !== id && bound.project_path
+      ? bound.project_path : projectFromUris(row.workspace_uris);
     // The summary has only a modification time. Never store a transcript path:
     // deleting an app session must not remove the underlying AGY conversation.
-    return sessionsDb.createSession(id, 'agy', projectFromUris(row.workspace_uris),
+    return sessionsDb.createSession(id, 'agy', project,
       normalizeSessionName(title, 'Untitled AGY Session'), row.updated_at ?? undefined,
       row.updated_at ?? undefined, null);
   }

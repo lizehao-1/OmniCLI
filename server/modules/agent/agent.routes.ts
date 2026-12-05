@@ -3,16 +3,11 @@ import path from 'path';
 
 import express from 'express';
 
-import type { ProviderRunFunction } from '@/shared/types.js';
-
-import { normalizeProjectPath } from '../../shared/utils.js';
-
-/** The providers an Agent API run can start: the ones with a runtime and a model catalog. */
-const AGENT_RUN_PROVIDERS = ['claude', 'cursor', 'codex', 'opencode'];
+import { normalizeProjectPath, type ProviderRunFunction } from '@/shared/index.js';
 
 /**
  * Permission modes an Agent API caller may ask for, per provider. The first entry is what a request that names
- * none gets, which keeps the route's historical behaviour (agent runs bypass permissions). Only modes the runtime
+ * none gets. Existing providers retain their historical bypass default; AGY defaults to its automatic mode. Only modes the runtime
  * can actually honour are listed:
  *   - claude: `default` asks for every edit and command, `acceptEdits` only for commands (requests show in the
  *     session's tab, as in a chat turn); `plan` only plans;
@@ -27,7 +22,10 @@ export const AGENT_PERMISSION_MODES: Readonly<Record<string, readonly string[]>>
   codex: ['bypassPermissions', 'acceptEdits'],
   opencode: ['bypassPermissions', 'default'],
   cursor: ['bypassPermissions'],
+  agy: ['default', 'acceptEdits', 'plan', 'bypassPermissions'],
 };
+
+const AGENT_RUN_PROVIDERS = Object.keys(AGENT_PERMISSION_MODES);
 
 /** What the route reads off a session row it continues: the row, not the request, says which provider and project a session belongs to. */
 type AgentSessionRow = {
@@ -60,6 +58,7 @@ type AgentRouterDependencies = {
   queryCursor: ProviderRunFunction;
   queryCodex: ProviderRunFunction;
   queryOpenCode: ProviderRunFunction;
+  queryAgy: ProviderRunFunction;
   GithubClient: typeof import('@octokit/rest').Octokit;
 };
 
@@ -83,7 +82,6 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
   const queryClaudeSDK = dependencies.queryClaude;
   const spawnCursor = dependencies.queryCursor;
   const queryCodex = dependencies.queryCodex;
-  const spawnOpenCode = dependencies.queryOpenCode;
   const Octokit = dependencies.GithubClient;
   const router = express.Router();
 
@@ -590,7 +588,27 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
      * always empty.)
      */
     getAssistantMessages() {
-      return this.messages.filter((msg) => msg && msg.kind === 'text' && msg.role === 'assistant');
+      const replies = this.messages.filter((msg) => msg?.kind === 'text' && msg.role === 'assistant');
+      if (replies.length) return replies;
+      // Some CLIs only stream deltas. A non-streaming caller needs the same
+      // final text the chat client builds, not a second copy on the live wire.
+      let parts = [];
+      let first;
+      const flush = () => {
+        if (first) replies.push({ ...first, kind: 'text', role: 'assistant', content: parts.join('') });
+        parts = [];
+        first = undefined;
+      };
+      for (const msg of this.messages) {
+        if (msg?.kind === 'stream_delta' && typeof msg.content === 'string') {
+          first ??= msg;
+          parts.push(msg.content);
+        } else if (msg?.kind === 'stream_end') {
+          flush();
+        }
+      }
+      flush();
+      return replies;
     }
 
     /**
@@ -650,7 +668,7 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
    *                          - Source for auto-generated branch names (if createBranch=true and no branchName)
    *                          - Fallback for PR title if no commits are made
    *
-   * @param {string} provider - (Optional) AI provider to use. Options: 'claude' | 'cursor' | 'codex' | 'opencode'
+   * @param {string} provider - (Optional) AI provider to use. Options: 'claude' | 'cursor' | 'codex' | 'opencode' | 'agy'
    *                           Default: 'claude'
    *
    * @param {boolean} stream - (Optional) Enable Server-Sent Events (SSE) streaming for real-time updates.
@@ -683,11 +701,12 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
    *                          Codex supports: 'low', 'medium', 'high', 'xhigh', 'max', 'ultra' depending on model.
    *                          'default' or omission lets the provider decide.
    *
-   * @param {string} permissionMode - (Optional) How the run's tool calls are approved. Default: "bypassPermissions".
+   * @param {string} permissionMode - (Optional) Defaults to "default" for AGY and "bypassPermissions" otherwise.
    *                                   Allowed per provider (see GET /api/agent/capabilities):
    *                                   claude: bypassPermissions | default | acceptEdits | plan
    *                                   codex: bypassPermissions | acceptEdits (workspace-write sandbox, never asks)
    *                                   opencode: bypassPermissions | default;  cursor: bypassPermissions
+   *                                   agy: default (auto) | acceptEdits | plan | bypassPermissions
    *                                   Claude default/acceptEdits and OpenCode default show approval requests in
    *                                   the session's tab.
    *
@@ -799,7 +818,7 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
    * Input Validations (400 Bad Request):
    *   - Either githubUrl OR projectPath must be provided (not neither)
    *   - message must be non-empty string
-   *   - provider must be 'claude', 'cursor', 'codex', or 'opencode'
+   *   - provider must be listed by GET /api/agent/capabilities
    *   - createBranch/createPR requires githubUrl OR projectPath (not neither)
    *   - branchName must pass Git naming rules (if provided)
    *
@@ -961,7 +980,7 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
     }
 
     if (requestedProvider !== null && !AGENT_RUN_PROVIDERS.includes(requestedProvider)) {
-      return res.status(400).json({ error: 'provider must be "claude", "cursor", "codex", or "opencode"' });
+      return res.status(400).json({ error: `provider must be one of: ${AGENT_RUN_PROVIDERS.join(', ')}` });
     }
 
     // Validate GitHub branch/PR creation requirements
@@ -1101,7 +1120,7 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
       // A request without `model` runs on the catalog's DEFAULT, the value
       // /api/providers/:provider/models and the API docs advertise. It is the
       // first custom model while the provider lists only custom models.
-      // Only the four runnable providers have a catalog: a continued legacy
+      // Only the runnable providers have a catalog: a continued legacy
       // session whose provider is no longer registered must not fail here.
       const providerModels = AGENT_RUN_PROVIDERS.includes(provider)
         ? await providerModelsService.getProviderModels(provider)
@@ -1152,10 +1171,9 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
           effort,
           permissionMode
         }, run.writer);
-      } else if (provider === 'opencode') {
-        console.log('Starting OpenCode CLI session');
-
-        await spawnOpenCode(message.trim(), {
+      } else if (provider === 'opencode' || provider === 'agy') {
+        const runner = provider === 'agy' ? dependencies.queryAgy : dependencies.queryOpenCode;
+        await runner(message.trim(), {
           projectPath: finalProjectPath,
           cwd: finalProjectPath,
           sessionId: appSessionId,

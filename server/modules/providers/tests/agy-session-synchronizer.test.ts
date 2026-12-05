@@ -77,5 +77,13 @@ test('AGY indexes only transcript-backed root conversations, incrementally or by
   assert.equal(older?.custom_name, 'First preview line');
   assert.equal(older?.project_path, os.homedir());
   assert.equal(older?.jsonl_path, null);
+  const project = path.resolve('chat-workspace');
+  sessionsDb.createAppSession('app-agy', 'agy', project, 'From chat');
+  sessionsDb.assignProviderSessionId('app-agy', 'older');
+  assert.equal(await sync.synchronizeFile(olderPath), 'app-agy');
+  const bound = sessionsDb.getSessionById('app-agy');
+  assert.equal(bound?.project_path, project);
+  assert.equal(bound?.jsonl_path, null);
+  assert.equal(bound?.custom_name, 'From chat');
   assert.equal(await sync.synchronize(), 2);
 });

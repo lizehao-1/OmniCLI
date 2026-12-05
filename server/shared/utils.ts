@@ -1210,6 +1210,29 @@ export function sanitizeLeafDirectoryName(inputName: string, label = 'directory 
 }
 
 // ---------------------------
+//----------------- AGY CLI EXECUTION ------------
+/**
+ * Used by AGY model discovery and chat at invocation time. Windows can search
+ * the child's cwd before PATH for a bare command, so only launch the native
+ * executable from an explicitly configured absolute PATH directory. Never
+ * fall back to a shell, wrapper script, or implicit project-local executable.
+ */
+export function resolveAgyExecutable(): string {
+  if (process.platform !== 'win32') return 'agy';
+  for (const entry of (process.env.PATH ?? '').split(path.delimiter)) {
+    const dir = entry.trim().replace(/^"(.*)"$/, '$1');
+    if (!path.isAbsolute(dir) || path.parse(dir).root.length <= 1) continue;
+    const executable = path.join(dir, 'agy.exe');
+    try {
+      if (fs.statSync(executable, { throwIfNoEntry: false })?.isFile()) return executable;
+    } catch {
+      // A stale or inaccessible directory must not shadow a working install.
+    }
+  }
+  throw new Error('AGY CLI (agy.exe) was not found on PATH.');
+}
+
+// ---------------------------
 //----------------- SESSION SYNCHRONIZER FILESYSTEM HELPERS ------------
 /** AGY history, synchronization, and the watcher share this local transcript root. */
 export function getAgyBrainDir(): string {

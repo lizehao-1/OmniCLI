@@ -6,6 +6,7 @@ import type { Project, ProjectSession } from '@/shared/types';
 import { useShellRuntime } from '@/modules/shell/hooks/useShellRuntime';
 import { sendSocketMessage } from '@/modules/shell/utils/socket';
 import { getSessionTitle } from '@/shared/utils';
+import { useShellResumeCommand } from '@/modules/shell/hooks/useShellResumeCommand';
 import { getClaudeSettings } from '@/modules/chat';
 import ShellConnectionOverlay from '@/modules/shell/ShellConnectionOverlay';
 import ShellEmptyState from '@/modules/shell/ShellEmptyState';
@@ -27,6 +28,8 @@ type CliPromptOption = { number: string; label: string };
 type ShellProps = {
   selectedProject?: Project | null;
   selectedSession?: ProjectSession | null;
+  resumeSession?: ProjectSession | null;
+  claimResumeRequest?: () => boolean;
   initialCommand?: string | null;
   isPlainShell?: boolean;
   onProcessComplete?: ((exitCode: number) => void) | null;
@@ -39,6 +42,8 @@ type ShellProps = {
 export default function Shell({
   selectedProject = null,
   selectedSession = null,
+  resumeSession,
+  claimResumeRequest,
   initialCommand = null,
   isPlainShell = false,
   onProcessComplete = null,
@@ -53,12 +58,14 @@ export default function Shell({
   const restartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const restartAfterInitRef = useRef(false);
   const onOutputRef = useRef<(() => void) | null>(null);
+  const { resumeCommand, resumeUnavailable, isAgy } = useShellResumeCommand(selectedProject, resumeSession);
 
   const {
     terminalContainerRef,
     terminalRef,
     wsRef,
     isConnected,
+    isPtyReady,
     isInitialized,
     isConnecting,
     isClaudeThemeOutdated,
@@ -211,10 +218,16 @@ export default function Shell({
   }, []);
 
   const handleQuickLaunch = useCallback((command: string) => {
-    if (!isConnected) return;
+    if (!isConnected || !isPtyReady || wsRef.current?.readyState !== WebSocket.OPEN) return;
     sendInput(`${command}\r`);
     terminalRef.current?.focus();
-  }, [isConnected, sendInput, terminalRef]);
+  }, [isConnected, isPtyReady, sendInput, terminalRef, wsRef]);
+
+  useEffect(() => {
+    if (resumeCommand && isActive && isConnected && isPtyReady && wsRef.current?.readyState === WebSocket.OPEN && claimResumeRequest?.()) {
+      handleQuickLaunch(resumeCommand);
+    }
+  }, [claimResumeRequest, handleQuickLaunch, isActive, isConnected, isPtyReady, resumeCommand, wsRef]);
 
   const handleDisconnectShell = useCallback(() => {
     restartAfterInitRef.current = false;
@@ -301,6 +314,9 @@ export default function Shell({
         restartTitle={t('shell.actions.restartTitle')}
         disableRestart={isRestarting || !isInitialized}
         onQuickLaunch={isPlainShell && !initialCommand ? handleQuickLaunch : undefined}
+        canQuickLaunch={isConnected && isPtyReady}
+        resumeCommand={isAgy ? resumeCommand : null}
+        resumeUnavailable={resumeUnavailable}
       />
 
       <div className="relative flex-1 overflow-hidden p-2">

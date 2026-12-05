@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import * as nodeCrypto from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
 import type { AddressInfo } from 'node:net';
+import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import test from 'node:test';
 
@@ -51,6 +52,7 @@ function createDependencies(
     queryCursor: unexpectedProviderCall as AgentDependencies['queryCursor'],
     queryCodex: unexpectedProviderCall as AgentDependencies['queryCodex'],
     queryOpenCode: unexpectedProviderCall as AgentDependencies['queryOpenCode'],
+    queryAgy: unexpectedProviderCall as AgentDependencies['queryAgy'],
     GithubClient: class {} as unknown as AgentDependencies['GithubClient'],
     ...overrides,
   };
@@ -251,6 +253,29 @@ test('Agent route starts opencode on the catalog default when the request names 
   assert.deepEqual(opencodeCalls.map((call) => call.model), ['opencode-catalog-default']);
 });
 
+test('Agent route dispatches AGY with the selected model, effort and permission mode', async () => {
+  const calls: unknown[] = [];
+  await withAgentServer(createDependencies({
+    fileSystem: { access: async () => undefined } as unknown as AgentDependencies['fileSystem'],
+    models: { getProviderModels: async () => ({ OPTIONS: [], DEFAULT: 'default-id' }) } as unknown as AgentDependencies['models'],
+    queryAgy: async (prompt, options, writer) => {
+      calls.push([prompt, options.model, options.effort, options.permissionMode]);
+      for (const content of ['Two ', 'parts']) writer.send({ kind: 'stream_delta', content, provider: 'agy' });
+      writer.send({ kind: 'stream_end', provider: 'agy' });
+    },
+  }), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/agent`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ provider: 'agy', message: 'Plan', projectPath: '/test', stream: false,
+        model: 'custom-id', effort: 'high', permissionMode: 'plan' }),
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json() as { messages: { content: string }[] };
+    assert.deepEqual(body.messages.map(({ content }) => content), ['Two parts']);
+  });
+  assert.deepEqual(calls, [['Plan', 'custom-id', 'high', 'plan']]);
+});
+
 test('Agent route starts codex on the catalog default when the request names no model', async () => {
   const codexCalls: { model?: string }[] = [];
 
@@ -443,7 +468,7 @@ test('Agent route reads no model catalog for a continued session of an unregiste
         session_id: 'legacy-session',
         provider: 'gemini',
         provider_session_id: null,
-        project_path: '/home/test/project',
+        project_path: path.resolve('/home/test/project'),
       }),
       getSessionByProviderSessionId: () => null,
       createAppSession: () => { throw new Error('a continued session must not create a row'); },

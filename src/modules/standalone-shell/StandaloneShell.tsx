@@ -8,6 +8,7 @@ import StandaloneShellHeader from '@/modules/standalone-shell/StandaloneShellHea
 type StandaloneShellProps = {
   project?: Project | null;
   session?: ProjectSession | null;
+  claimResumeRequest?: () => boolean;
   command?: string | null;
   isPlainShell?: boolean | null;
   isActive?: boolean;
@@ -25,6 +26,7 @@ type StandaloneShellProps = {
 export default function StandaloneShell({
   project = null,
   session = null,
+  claimResumeRequest,
   command = null,
   isPlainShell = null,
   isActive = true,
@@ -67,6 +69,8 @@ export default function StandaloneShell({
         <Shell
           selectedProject={project}
           selectedSession={shouldUsePlainShell ? null : session}
+          resumeSession={shouldUsePlainShell && !command && !minimal ? session : null}
+          claimResumeRequest={claimResumeRequest}
           initialCommand={command}
           isPlainShell={shouldUsePlainShell}
           isActive={isActive}

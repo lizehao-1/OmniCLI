@@ -1,4 +1,5 @@
-import type { InteractiveProvider, LLMProvider } from '@/shared/types';
+import type { LLMProvider } from '@/shared/types';
+import { CHAT_PROVIDERS } from '@/shared/constants';
 import { readUserPreference, writeUserPreference } from '@/shared/userSettings';
 
 /**
@@ -16,18 +17,13 @@ import { readUserPreference, writeUserPreference } from '@/shared/userSettings';
  * choice both reaches every reader at once and follows the user between devices.
  */
 
-const PROVIDERS: readonly InteractiveProvider[] = ['claude', 'cursor', 'codex', 'opencode'];
-
-const DEFAULT_PROVIDER: InteractiveProvider = 'claude';
-
-export function readSelectedProvider(): InteractiveProvider {
+export function readSelectedProvider(): LLMProvider {
   const stored = readUserPreference<string | null>('selectedProvider', null);
-  return PROVIDERS.find((provider) => provider === stored) ?? DEFAULT_PROVIDER;
+  return CHAT_PROVIDERS.find(({ id }) => id === stored)?.id ?? 'claude';
 }
 
 export function writeSelectedProvider(provider: LLMProvider): void {
-  // A session opened from a notification can be read-only; keep the last usable default.
-  if (provider !== 'agy' && PROVIDERS.includes(provider)) {
+  if (CHAT_PROVIDERS.some(({ id }) => id === provider)) {
     writeUserPreference('selectedProvider', provider);
   }
 }

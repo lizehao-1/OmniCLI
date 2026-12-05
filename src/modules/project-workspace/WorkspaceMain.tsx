@@ -11,6 +11,7 @@ import { TaskMasterPanel, useTaskMasterProjectSync, useTasksSettings } from '@/m
 import type { AppTab, DirectoryRevealRequest, Project, ProjectSession, SessionEstablishedContext, SessionNavigationOptions, SettingsMainTab } from '@/shared/types';
 import { useUiPreferences } from '@/shared/context/UiPreferencesContext';
 import { useFileOpenResolver } from '@/modules/project-workspace/hooks/useFileOpenResolver';
+import { useWorkspaceShellHandoff } from '@/modules/project-workspace/hooks/useWorkspaceShellHandoff';
 import { EditorSidebar, useEditorSidebar } from '@/modules/code-editor';
 import WorkspaceHeader from '@/modules/project-workspace/WorkspaceHeader';
 import WorkspaceStateView from '@/modules/project-workspace/WorkspaceStateView';
@@ -72,6 +73,10 @@ function WorkspaceMain({
   // The folder an in-chat `path/` reference asked to reveal. Held as an object
   // so that re-clicking the same folder is a new request the tree acts on.
   const [revealDirectory, setRevealDirectory] = useState<DirectoryRevealRequest | null>(null);
+
+  const { continueInShell, claimResumeRequest, resumeSession } = useWorkspaceShellHandoff(
+    activeTab, setActiveTab, isLoading ? null : selectedProject, selectedSession, routeSessionId,
+  );
 
   const shouldShowTasksTab = Boolean(tasksEnabled && isTaskMasterInstalled);
   const shouldShowBrowserTab = browserUseEnabled;
@@ -156,6 +161,7 @@ function WorkspaceMain({
         isMobile={isMobile}
         onMenuClick={onMenuClick}
         onRenameSession={onRenameSession}
+        onContinueInShell={continueInShell}
       />
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -163,7 +169,6 @@ function WorkspaceMain({
           <div className={`h-full ${activeTab === 'chat' ? 'block' : 'hidden'}`}>
             <WorkspaceErrorBoundary showDetails>
               <ChatInterface
-                onOpenShell={() => setActiveTab('shell')}
                 isActive={activeTab === 'chat'}
                 selectedProject={selectedProject}
                 selectedSession={selectedSession}
@@ -197,8 +202,10 @@ function WorkspaceMain({
           {activeTab === 'shell' && (
             <div className="h-full w-full overflow-hidden">
               <StandaloneShell
+                key={JSON.stringify([selectedProject.projectId, selectedProject.fullPath])}
                 project={selectedProject}
-                session={selectedSession}
+                session={resumeSession}
+                claimResumeRequest={claimResumeRequest}
                 showHeader={false}
                 isActive={activeTab === 'shell'}
               />

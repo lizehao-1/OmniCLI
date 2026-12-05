@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 
-import { fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { beforeEach, test, vi } from 'vitest';
 
 import '@/modules/i18n';
 import ModelLibraryPanel from '@/modules/chat/modals/ModelLibraryPanel';
 import { resetUserPreferences } from '@/shared/userSettings';
+import { writeSelectedProvider } from '@/shared/selectedProvider';
 import type {
   CustomProviderModelInput,
   LLMProvider,
@@ -31,6 +32,13 @@ const CUSTOM_CLAUDE_MODEL: ProviderModelOption = {
 };
 
 const CATALOG: Partial<Record<LLMProvider, ProviderModelsDefinition>> = {
+  agy: {
+    DEFAULT: 'discovered-model',
+    OPTIONS: [
+      { value: 'discovered-model', label: 'Discovered model', effort: { values: [{ value: 'cli-tier' }] } },
+      { value: 'fixed-effort', label: 'Fixed effort' },
+    ],
+  },
   claude: {
     OPTIONS: [
       {
@@ -113,6 +121,28 @@ const createActions = () => {
 beforeEach(() => {
   localStorage.clear();
   resetUserPreferences();
+});
+
+test('AGY discovery restores supported CLI effort, hides it for other models and exposes only AGY modes', async () => {
+  writeSelectedProvider('agy');
+  localStorage.setItem('agy-effort', 'cli-tier');
+  const { useChatProviderState } = await import('@/modules/chat/hooks/useChatProviderState');
+  const { result } = renderHook(() => useChatProviderState({ selectedProject: null, selectedSession: null }));
+  await waitFor(() => assert.equal(result.current.currentProviderModel, 'discovered-model'));
+  assert.equal(result.current.currentProviderEffort, 'cli-tier');
+  assert.deepEqual(result.current.currentProviderEffortOptions, [{ value: 'cli-tier' }]);
+  assert.deepEqual(result.current.availablePermissionModes, ['default', 'acceptEdits', 'plan', 'bypassPermissions']);
+  assert.equal(result.current.resolvePermissionModeForProvider('agy', 'auto'), 'default');
+  await act(async () => { await result.current.selectProviderModel('agy', 'fixed-effort'); });
+  assert.deepEqual(result.current.currentProviderEffortOptions, []);
+  assert.notEqual(result.current.currentProviderEffort, 'cli-tier');
+});
+
+test('AGY library lists discovered models without controls that would mutate the CLI catalog', () => {
+  render(<ModelLibraryPanel initialProvider="agy" providerModelCatalog={CATALOG} actions={createActions().actions} />);
+  assert.ok(screen.getByText('Discovered model'));
+  assert.equal(screen.queryByRole('button', { name: 'Add model' }), null);
+  assert.equal(screen.queryByRole('checkbox'), null);
 });
 
 test('the model library declares effort levels for a new custom model', async () => {

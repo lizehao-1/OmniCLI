@@ -2,13 +2,13 @@ import { useCallback, useState } from 'react';
 
 import { api } from '@/shared/api';
 import type {
-  InteractiveProvider,
+  ConfigurableProvider,
   ProviderAuthStatus,
   ProviderAuthStatusMap,
   ProviderAuthSubscriptionOverride,
 } from '@/shared/types';
 
-const CLI_PROVIDERS: InteractiveProvider[] = ['claude', 'cursor', 'codex', 'opencode'];
+const CLI_PROVIDERS: ConfigurableProvider[] = ['claude', 'cursor', 'codex', 'opencode'];
 
 const createInitialProviderAuthStatusMap = (loading = true): ProviderAuthStatusMap => ({
   claude: { authenticated: false, email: null, method: null, error: null, loading },
@@ -67,7 +67,7 @@ export function useProviderAuthStatus(
     createInitialProviderAuthStatusMap(initialLoading)
   ));
 
-  const setProviderLoading = useCallback((provider: InteractiveProvider) => {
+  const setProviderLoading = useCallback((provider: ConfigurableProvider) => {
     setProviderAuthStatus((previous) => ({
       ...previous,
       [provider]: {
@@ -78,14 +78,14 @@ export function useProviderAuthStatus(
     }));
   }, []);
 
-  const setProviderStatus = useCallback((provider: InteractiveProvider, status: ProviderAuthStatus) => {
+  const setProviderStatus = useCallback((provider: ConfigurableProvider, status: ProviderAuthStatus) => {
     setProviderAuthStatus((previous) => ({
       ...previous,
       [provider]: status,
     }));
   }, []);
 
-  const checkProviderAuthStatus = useCallback(async (provider: InteractiveProvider): Promise<ProviderAuthStatus> => {
+  const checkProviderAuthStatus = useCallback(async (provider: ConfigurableProvider): Promise<ProviderAuthStatus> => {
     setProviderLoading(provider);
 
     try {
@@ -121,7 +121,7 @@ export function useProviderAuthStatus(
     }
   }, [setProviderLoading, setProviderStatus]);
 
-  const refreshProviderAuthStatuses = useCallback(async (providers: InteractiveProvider[] = CLI_PROVIDERS) => {
+  const refreshProviderAuthStatuses = useCallback(async (providers: ConfigurableProvider[] = CLI_PROVIDERS) => {
     await Promise.all(providers.map((provider) => checkProviderAuthStatus(provider)));
   }, [checkProviderAuthStatus]);
 

@@ -3,17 +3,15 @@ import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 
 import { sessionsDb } from '@/modules/database/index.js';
-import type { IProviderModels } from '@/shared/interfaces.js';
-import type {
-  ProviderCurrentActiveModel,
-  ProviderModelOption,
-  ProviderModelsDefinition,
-} from '@/shared/types.js';
 import {
   buildDefaultProviderCurrentActiveModel,
   isPlaceholderProviderModel,
   stripAnsiSequences,
-} from '@/shared/utils.js';
+  type IProviderModels,
+  type ProviderCurrentActiveModel,
+  type ProviderModelOption,
+  type ProviderModelsDefinition,
+} from '@/shared/index.js';
 
 /**
  * Ultracode is not one of the SDK's reasoning-effort levels. Selecting it runs the turn at
@@ -479,10 +477,20 @@ const resolveDefaultClaudeSettingsPath = (): string => {
   return path.join(configDir, 'settings.json');
 };
 
+const readModelId = (value: unknown): string => typeof value === 'string' ? value.trim() : '';
+
+const getGatewayModelEntries = ({ model, env }: ClaudeUserSettings): ClaudeModelPickerEntry[] => {
+  // Gateways also store credentials and endpoints in env. Only inspect known model keys.
+  return [model, env?.ANTHROPIC_MODEL, env?.ANTHROPIC_DEFAULT_OPUS_MODEL,
+    env?.ANTHROPIC_DEFAULT_SONNET_MODEL, env?.ANTHROPIC_DEFAULT_HAIKU_MODEL, env?.ANTHROPIC_SMALL_FAST_MODEL]
+    .map(readModelId)
+    .filter((id) => id && !findClaudeModelOption(id))
+    .map((id) => ({ model: id, description: 'from ~/.claude/settings.json' }));
+};
+
 /**
- * Loads custom Claude Code `modelPicker.options` from `~/.claude/settings.json`
- * (written by gateways/routers such as Magpie or custom Claude setups).
- * Falls back transparently to `CLAUDE_PREDEFINED_MODELS` when absent or empty.
+ * Used by ClaudeProviderModels to load explicit picker options, or discover model IDs
+ * from gateway settings. Official configurations without custom IDs keep the built-in catalog.
  */
 export const loadClaudeModelsFromSettings = async (
   settingsPath: string = resolveDefaultClaudeSettingsPath(),
@@ -490,9 +498,11 @@ export const loadClaudeModelsFromSettings = async (
   try {
     const raw = await readFile(settingsPath, 'utf8');
     const parsed = JSON.parse(raw) as ClaudeUserSettings;
-    const rawOptions = Array.isArray(parsed?.modelPicker?.options)
+    const pickerEntries = Array.isArray(parsed?.modelPicker?.options)
       ? (parsed.modelPicker.options as ClaudeModelPickerEntry[])
       : [];
+    const hasPicker = pickerEntries.length > 0;
+    const rawOptions = hasPicker ? pickerEntries : getGatewayModelEntries(parsed);
 
     if (rawOptions.length === 0) {
       return CLAUDE_PREDEFINED_MODELS;
@@ -510,7 +520,7 @@ export const loadClaudeModelsFromSettings = async (
       if (!entry || typeof entry !== 'object') {
         continue;
       }
-      const modelId = typeof entry.model === 'string' ? entry.model.trim() : '';
+      const modelId = readModelId(entry.model);
       if (!modelId || seen.has(modelId)) {
         continue;
       }
@@ -540,7 +550,7 @@ export const loadClaudeModelsFromSettings = async (
       return CLAUDE_PREDEFINED_MODELS;
     }
 
-    const replaceBuiltIn = parsed?.modelPicker?.replaceBuiltInOptions === true;
+    const replaceBuiltIn = hasPicker && parsed?.modelPicker?.replaceBuiltInOptions === true;
     const options = replaceBuiltIn
       ? pickerOptions
       : [
@@ -548,7 +558,7 @@ export const loadClaudeModelsFromSettings = async (
         ...CLAUDE_PREDEFINED_MODELS.OPTIONS.filter((option) => !seen.has(option.value)),
       ];
 
-    const configuredModel = typeof parsed?.model === 'string' ? parsed.model.trim() : '';
+    const configuredModel = readModelId(parsed.model) || (!hasPicker ? readModelId(parsed.env?.ANTHROPIC_MODEL) : '');
     const defaultModel = configuredModel && options.some((option) => option.value === configuredModel)
       ? configuredModel
       : options[0].value;

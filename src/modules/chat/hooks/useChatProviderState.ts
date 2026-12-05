@@ -10,7 +10,7 @@ import type { PendingPermissionRequest, PermissionMode,
   ProviderModelOption,
   ProviderModelsDefinition,
   SessionEstablishedContext } from '@/shared/types';
-import { DEFAULT_EFFORT_VALUE } from '@/shared/constants';
+import { CHAT_PROVIDERS, DEFAULT_EFFORT_VALUE } from '@/shared/constants';
 import { readSelectedProvider, writeSelectedProvider } from '@/shared/selectedProvider';
 
 const FALLBACK_PROVIDER_EFFORT_VALUES: Partial<Record<LLMProvider, readonly string[]>> = {
@@ -30,7 +30,7 @@ const toProviderEffortOptions = (
 ): NonNullable<ProviderModelOption['effort']>['values'] => values.map((value) => ({ value }));
 
 const FALLBACK_DEFAULT_MODEL: Record<LLMProvider, string> = {
-  agy: '',
+  agy: 'auto',
   claude: 'default',
   cursor: 'gpt-5.3-codex',
   // The server catalog's DEFAULT. A new browser keeps this model for as long
@@ -40,7 +40,7 @@ const FALLBACK_DEFAULT_MODEL: Record<LLMProvider, string> = {
   opencode: 'anthropic/claude-sonnet-4-5',
 };
 
-const PROVIDERS: LLMProvider[] = ['claude', 'cursor', 'codex', 'opencode'];
+const providerIds = CHAT_PROVIDERS.map(({ id }) => id);
 
 type ComposerSession = { provider: LLMProvider; sessionId: string };
 type SeededSession = ComposerSession & { newSessionTrigger: number | undefined; projectPath: string | null };
@@ -67,7 +67,7 @@ const providerModelStorageKey = (provider: LLMProvider): string => `${provider}-
  * first paint and when the capabilities request fails.
  */
 const FALLBACK_PERMISSION_MODES: Record<LLMProvider, PermissionMode[]> = {
-  agy: [],
+  agy: ['default', 'acceptEdits', 'plan', 'bypassPermissions'],
   claude: ['default', 'auto', 'acceptEdits', 'bypassPermissions', 'plan'],
   cursor: ['default', 'acceptEdits', 'bypassPermissions', 'plan'],
   codex: ['default', 'acceptEdits', 'bypassPermissions'],
@@ -196,14 +196,14 @@ export function useChatProviderState({
   // must restore the model that provider was last used with, and the catalogue
   // that validates them arrives asynchronously per provider.
   const [providerModels, setProviderModels] = useState<Record<LLMProvider, string>>(() => {
-    return PROVIDERS.reduce<Record<LLMProvider, string>>((acc, targetProvider) => {
+    return providerIds.reduce<Record<LLMProvider, string>>((acc, targetProvider) => {
       acc[targetProvider] = localStorage.getItem(providerModelStorageKey(targetProvider))
         || FALLBACK_DEFAULT_MODEL[targetProvider];
       return acc;
     }, { ...FALLBACK_DEFAULT_MODEL });
   });
   const [providerEfforts, setProviderEfforts] = useState<Partial<Record<LLMProvider, string>>>(() => {
-    return PROVIDERS.reduce<Partial<Record<LLMProvider, string>>>((acc, targetProvider) => {
+    return providerIds.reduce<Partial<Record<LLMProvider, string>>>((acc, targetProvider) => {
       acc[targetProvider] = localStorage.getItem(`${targetProvider}-effort`) || DEFAULT_EFFORT_VALUE;
       return acc;
     }, {});
@@ -270,7 +270,7 @@ export function useChatProviderState({
       // Each provider lands in the catalog as soon as it answers, so a slow
       // one (OpenCode shells out to its CLI) cannot hold back the others.
       await Promise.all(
-        PROVIDERS.map(async (p) => {
+        providerIds.map(async (p) => {
           try {
             const response = await api.providers.models(p);
             const body = (await response.json()) as ProviderModelsApiResponse;
@@ -345,7 +345,8 @@ export function useChatProviderState({
     if (typeof capabilitySupport === 'boolean') {
       return capabilitySupport;
     }
-    return Boolean(FALLBACK_PROVIDER_EFFORT_VALUES[targetProvider]?.length);
+    // AGY advertises effort per discovered model; never invent levels before discovery.
+    return targetProvider === 'agy' || Boolean(FALLBACK_PROVIDER_EFFORT_VALUES[targetProvider]?.length);
   }, [providerCapabilities]);
 
   const pickStoredOrCurrent = (
@@ -424,7 +425,7 @@ export function useChatProviderState({
   useEffect(() => {
     const reconciledModels: Partial<Record<LLMProvider, string>> = {};
 
-    for (const targetProvider of PROVIDERS) {
+    for (const targetProvider of providerIds) {
       const catalog = providerModelCatalog[targetProvider];
       if (!catalog) {
         continue;
@@ -451,7 +452,9 @@ export function useChatProviderState({
     const nextEfforts: Partial<Record<LLMProvider, string>> = {};
     let hasUpdates = false;
 
-    for (const targetProvider of PROVIDERS) {
+    for (const targetProvider of providerIds) {
+      // A pending AGY catalog or model reconciliation is not evidence that a saved level is invalid.
+      if (targetProvider === 'agy' && !getModelOption(targetProvider, providerModels[targetProvider])) continue;
       const currentEffort = providerEfforts[targetProvider] ?? DEFAULT_EFFORT_VALUE;
       const nextEffort = reconcileStoredEffort(targetProvider, providerModels[targetProvider], currentEffort);
       if (nextEffort === currentEffort) {
@@ -466,11 +469,10 @@ export function useChatProviderState({
     if (hasUpdates) {
       setProviderEfforts((previous) => ({ ...previous, ...nextEfforts }));
     }
-  }, [providerEfforts, providerModels, reconcileStoredEffort]);
+  }, [getModelOption, providerEfforts, providerModels, reconcileStoredEffort]);
 
-  // Browsing read-only history must not select an unsendable provider for a new chat.
   useEffect(() => {
-    if (!sessionProvider || sessionProvider === 'agy' || sessionProvider === storedProvider) {
+    if (!sessionProvider || sessionProvider === storedProvider) {
       return;
     }
 
@@ -822,7 +824,7 @@ export function useChatProviderState({
 
     const targetProvider = provider;
     const targetSessionKey = selectedSessionId ? getSessionSelectionKey(targetProvider, selectedSessionId) : null;
-    if (!selectedSessionId || !targetSessionKey || targetProvider === 'agy') {
+    if (!selectedSessionId || !targetSessionKey) {
       setSessionSelection(null);
       return;
     }

@@ -1,4 +1,4 @@
-import type { LLMProvider } from '@/shared/types.js';
+import type { LLMProvider } from '@/shared/index.js';
 
 /**
  * Static, backend-owned description of what one provider integration supports.
@@ -44,8 +44,7 @@ type ProviderCapabilities = {
   supportsSessionForking: boolean;
   /**
    * Whether the provider can answer a question on the side without touching
-   * the session's main turn. False only for Cursor, which has no headless
-   * way to do that.
+   * the session's main turn.
    */
   supportsSideQuestions: boolean;
   /**
@@ -67,21 +66,21 @@ type ProviderCapabilities = {
  * The capability matrix mirrors what each runtime actually implements today:
  * - permission modes match the option sets accepted by each CLI/SDK.
  * - the Claude and OpenCode SDK integrations surface interactive permission
- *   requests (and the agent's questions); Cursor and Codex run without them.
- * - Cursor has no token usage endpoint support (its store.db has no usage rows).
+ *   requests (and the agent's questions); AGY, Cursor and Codex run without them.
+ * - AGY can stream turn usage but, like Cursor, has no historical usage endpoint.
  */
 const PROVIDER_CAPABILITIES: Record<LLMProvider, ProviderCapabilities> = {
   agy: {
     provider: 'agy',
-    permissionModes: [],
+    permissionModes: ['default', 'acceptEdits', 'plan', 'bypassPermissions'],
     defaultPermissionMode: 'default',
     supportsImages: false,
     supportsFiles: false,
-    supportsAbort: false,
+    supportsAbort: true,
     supportsPermissionRequests: false,
     supportsTokenUsage: false,
-    supportsEffort: false,
-    effortLevels: [],
+    supportsEffort: true,
+    effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
     supportsMessageEditing: false,
     supportsSessionForking: false,
     supportsSideQuestions: false,

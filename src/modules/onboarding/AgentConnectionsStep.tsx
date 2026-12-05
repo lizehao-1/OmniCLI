@@ -1,11 +1,11 @@
 import { useTranslation } from 'react-i18next';
 
-import type { InteractiveProvider, ProviderAuthStatusMap } from '@/shared/types';
+import type { ConfigurableProvider, ProviderAuthStatusMap } from '@/shared/types';
 import AgentConnectionCard from '@/modules/onboarding/AgentConnectionCard';
 
 type AgentConnectionsStepProps = {
   providerStatuses: ProviderAuthStatusMap;
-  onOpenProviderLogin: (provider: InteractiveProvider) => void;
+  onOpenProviderLogin: (provider: ConfigurableProvider) => void;
 };
 
 const providerCards = [
@@ -69,7 +69,9 @@ export default function AgentConnectionsStep({
         ))}
       </div>
 
-      <p className="text-center text-xs text-muted-foreground">{t('onboarding.agentsLaterHint')}</p>
+      <p className="text-center text-xs text-muted-foreground">
+        {t('onboarding.agentsLaterHint')} {t('onboarding.agyCliLogin')}
+      </p>
     </div>
   );
 }

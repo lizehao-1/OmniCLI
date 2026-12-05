@@ -21,12 +21,7 @@ import type {
   ProviderModelsDefinition,
 } from '@/shared/types';
 
-const PROVIDERS: Array<{ id: LLMProvider; label: string }> = [
-  { id: 'claude', label: 'Claude' },
-  { id: 'codex', label: 'Codex' },
-  { id: 'cursor', label: 'Cursor' },
-  { id: 'opencode', label: 'OpenCode' },
-];
+import { CHAT_PROVIDERS } from '@/shared/constants';
 
 type ModelLibraryPanelProps = {
   initialProvider: LLMProvider;
@@ -95,7 +90,8 @@ export default function ModelLibraryPanel({
   // providers this machine has connected (OpenCode). Empty for providers
   // without effort support, which hides the section entirely.
   const providerEffortLevels = providerModelCatalog[selectedProvider]?.EFFORT_LEVELS ?? [];
-  const selectedProviderLabel = PROVIDERS.find((entry) => entry.id === selectedProvider)?.label;
+  const selectedProviderLabel = CHAT_PROVIDERS.find((entry) => entry.id === selectedProvider)?.label;
+  const cliManaged = selectedProvider === 'agy';
   const customModelsOnly = providerModelCatalog[selectedProvider]?.CUSTOM_MODELS_ONLY === true;
   // The server only hides the built-ins while a custom model exists.
   const builtInModelsHidden = customModelsOnly && customModels.length > 0;
@@ -259,7 +255,7 @@ export default function ModelLibraryPanel({
       </div>
 
       <div className="scrollbar-thin flex shrink-0 gap-1 overflow-x-auto rounded-xl border border-border/70 bg-muted/25 p-1">
-        {PROVIDERS.map((provider) => {
+        {CHAT_PROVIDERS.map((provider) => {
           const selected = provider.id === selectedProvider;
           return (
             <button
@@ -280,8 +276,8 @@ export default function ModelLibraryPanel({
         })}
       </div>
 
-      <div className="scrollbar-thin grid min-h-0 flex-1 items-start gap-4 overflow-y-auto pr-1 lg:grid-cols-[minmax(16rem,0.8fr)_minmax(20rem,1.2fr)]">
-        <form
+      <div className={`scrollbar-thin grid min-h-0 flex-1 items-start gap-4 overflow-y-auto pr-1 ${cliManaged ? '' : 'lg:grid-cols-[minmax(16rem,0.8fr)_minmax(20rem,1.2fr)]'}`}>
+        {!cliManaged && <form
           onSubmit={handleSubmit}
           className="h-fit rounded-2xl border border-border/70 bg-muted/20 p-4 shadow-sm"
         >
@@ -385,10 +381,10 @@ export default function ModelLibraryPanel({
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : editing ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
             {saving ? 'Saving…' : editing ? 'Save changes' : 'Add model'}
           </Button>
-        </form>
+        </form>}
 
         <div className="min-h-0 space-y-4">
-          <section>
+          {!cliManaged && <section>
             <div className="mb-2 flex items-center justify-between gap-3 px-1">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.14em] text-foreground">Your models</p>
@@ -491,13 +487,13 @@ export default function ModelLibraryPanel({
                 })}
               </div>
             )}
-          </section>
+          </section>}
 
           <section>
             <div className="mb-2 flex items-center justify-between gap-3 px-1">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.14em] text-foreground">Built-in models</p>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">Maintained by CloudCLI and read-only</p>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">{cliManaged ? t('chat:modelLibrary.cliManaged', { defaultValue: 'Managed by the CLI' }) : 'Maintained by CloudCLI and read-only'}</p>
               </div>
               {!builtInModelsHidden && (
                 <Badge variant="secondary" className="rounded-full text-[10px]">{predefinedModels.length}</Badge>

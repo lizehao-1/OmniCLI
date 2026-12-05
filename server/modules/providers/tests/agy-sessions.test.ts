@@ -16,6 +16,22 @@ async function fixture(t: TestContext) {
 }
 
 const createdAt = '2026-06-13T01:02:03.000Z';
+
+test('AGY live updates preserve whitespace and associate tool results with calls', () => {
+  const provider = new AgySessionsProvider();
+  const normalize = (step_update: unknown) => provider.normalizeMessage({ event: 'step_update', step_update }, 'app');
+  assert.deepEqual(normalize({ step_type: 'user_input', text_delta: 'already in chat' }), []);
+  assert.deepEqual(normalize(null), []);
+  const messages = normalize({ step_index: 1, thinking_delta: 'Considering', text_delta: '\n',
+    tool_call: { id: 'one', name: 'List', arguments: { path: '.' } },
+    tool_result: { tool_call_id: 'one', output: ['a', 'b'] },
+  });
+  assert.deepEqual(messages.map((msg) => msg.kind), ['thinking', 'stream_delta', 'tool_use', 'tool_result']);
+  assert.ok(messages.every((msg) => msg.sessionId === 'app' && msg.provider === 'agy'));
+  assert.equal(messages[1].content, '\n');
+  assert.deepEqual([messages[2].toolId, messages[2].toolName, messages[2].toolInput], ['one', 'List', { path: '.' }]);
+  assert.deepEqual([messages[3].toolId, messages[3].content], ['one', '["a","b"]']);
+});
 const userStep = (step_index: number, content: string) => JSON.stringify({
   source: 'USER_EXPLICIT', type: 'USER_INPUT', step_index, created_at: createdAt, content,
 });

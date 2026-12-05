@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { act, fireEvent, render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import { test, vi } from 'vitest';
 
 import '@/modules/i18n';
@@ -18,6 +18,7 @@ import type { Project, ProjectSession, ServerEvent } from '@/shared/types';
 const harness = vi.hoisted(() => ({
   sessionId: 'session-a',
   schedule: vi.fn(async () => true),
+  realtime: vi.fn((_handlers: { onWebSocketReconnect: () => Promise<void> }) => {}),
   onSchedule: undefined as ((date: Date) => Promise<void>) | undefined,
   // The websocket context's own function; ChatInterface must pass this one on, not a stand-in.
   subscribe: (_listener: (event: ServerEvent) => void) => () => {},
@@ -59,7 +60,7 @@ vi.mock('@/modules/chat/hooks/useChatSessionState', () => ({
     requestLatestMessages: async () => {},
   }),
 }));
-vi.mock('@/modules/chat/hooks/useChatRealtimeHandlers', () => ({ useChatRealtimeHandlers: () => {} }));
+vi.mock('@/modules/chat/hooks/useChatRealtimeHandlers', () => ({ useChatRealtimeHandlers: harness.realtime }));
 vi.mock('@/modules/chat/hooks/useChatComposerState', () => ({
   useChatComposerState: () => ({ input: 'for the routed chat', setInput: () => {}, textareaRef: { current: null },
     submitDraftAction: (action: (text: string) => Promise<boolean>) => action('for the routed chat'),
@@ -104,22 +105,16 @@ test('ChatInterface gives useScheduledMessages the websocket subscribe, so the b
 });
 
 
-test('AGY replaces the composer with a Shell action and does not schedule messages', () => {
-  const openShell = vi.fn();
-  const view = (provider: ProjectSession['provider']) => (
-    <ChatInterface isActive selectedProject={project} selectedSession={{ id: `${provider}-1`, provider }}
-      onOpenShell={openShell} ws={null} sendMessage={() => {}} />
+test('AGY sessions keep the live composer and re-subscribe to the same chat on reconnect', async () => {
+  const sendMessage = vi.fn();
+  const { getByRole } = render(
+    <ChatInterface isActive selectedProject={project} selectedSession={{ id: 'agy-1', provider: 'agy' }}
+      ws={null} sendMessage={sendMessage} />,
   );
-  const { getByRole, queryByRole, rerender } = render(view('agy'));
-  assert.equal(queryByRole('textbox'), null);
-  assert.equal(harness.useScheduledMessages.mock.calls.at(-1)?.[0], null);
-  assert.match(getByRole('complementary').textContent ?? '', /agy --danger/);
-  fireEvent.click(getByRole('button', { name: 'Open Shell' }));
-  assert.equal(openShell.mock.calls.length, 1);
-
-  rerender(view('codex'));
-  assert.ok(getByRole('textbox'));
-  assert.equal(harness.useScheduledMessages.mock.calls.at(-1)?.[0], 'codex-1');
+  assert.ok(getByRole('textbox', { name: 'Composer' }));
+  assert.equal(harness.useScheduledMessages.mock.calls.at(-1)?.[0], 'agy-1');
+  await harness.realtime.mock.lastCall![0].onWebSocketReconnect();
+  assert.deepEqual(sendMessage.mock.calls, [[{ type: 'chat.subscribe', sessions: [{ sessionId: 'agy-1', lastSeq: 0 }] }]]);
 });
 
 test('scheduling during a route switch cannot use the previous chat', async () => {

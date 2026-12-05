@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { AgyProviderModels, AGY_PREDEFINED_MODELS } from '@/modules/providers/list/agy/agy-models.provider.js';
 import { createProviderModelsService } from '@/modules/providers/services/provider-models.service.js';
 import type {
   CustomProviderModelInput,
@@ -159,6 +160,59 @@ const createTestService = (options: {
 
   return { service, catalog, sessions, settings };
 };
+
+test('AGY lists TSV models on demand, coalesces reads and refreshes after five minutes', async () => {
+  let calls = 0;
+  let now = 0;
+  let listing = [
+    'Fetching available models...',
+    'gemini-4-neon-xhigh\tGemini 4 Neon (XHigh)',
+    'gemini-4-neon-xhigh\tDuplicate',
+    'bad row\tNot a model id',
+    'missing-label\t',
+    'orphan',
+    'claude-sonnet-5-5-high\tClaude Sonnet 5.5 (High)',
+  ].join('\r\n');
+  const adapter = new AgyProviderModels(async () => { calls++; return listing; }, () => now);
+  const service = createProviderModelsService({
+    resolveProvider: () => ({ models: adapter }), catalog: createCatalogStore(),
+    sessions: createSessionStore(), settings: createSettingsStore(),
+  });
+  assert.equal(calls, 0);
+  const [catalog, active] = await Promise.all([service.getProviderModels('agy'), adapter.getCurrentActiveModel()]);
+  assert.equal(calls, 1);
+  assert.equal(catalog.DEFAULT, 'gemini-4-neon-xhigh');
+  assert.deepEqual(active, { model: catalog.DEFAULT, isFallback: true });
+  assert.deepEqual(catalog.OPTIONS.map(({ value, label }) => [value, label]), [
+    ['gemini-4-neon-xhigh', 'Gemini 4 Neon (XHigh)'],
+    ['claude-sonnet-5-5-high', 'Claude Sonnet 5.5 (High)'],
+  ]);
+  assert.equal(catalog.OPTIONS[0].effort?.default, 'xhigh');
+  assert.deepEqual(catalog.OPTIONS[0].effort?.values.map(({ value }) => value), catalog.EFFORT_LEVELS);
+
+  now = 299_999;
+  assert.equal((await adapter.getSupportedModels()).DEFAULT, catalog.DEFAULT);
+  assert.equal(calls, 1);
+  now++;
+  listing = 'new-model\tNew Model';
+  assert.equal((await adapter.getSupportedModels()).DEFAULT, 'new-model');
+  assert.equal(calls, 2);
+
+  now += 300_000;
+  listing = 'Fetching available models...';
+  assert.equal((await adapter.getSupportedModels()).DEFAULT, 'new-model');
+});
+
+test('AGY caches a usable fallback when discovery fails or stdout has no TSV rows', async () => {
+  for (const read of [async () => { throw new Error('spawn ENOENT or timed out'); }, async () => 'Header only']) {
+    let calls = 0;
+    const adapter = new AgyProviderModels(async () => { calls++; return read(); });
+    assert.deepEqual(await adapter.getSupportedModels(), AGY_PREDEFINED_MODELS);
+    assert.deepEqual(await adapter.getSupportedModels(), AGY_PREDEFINED_MODELS);
+    assert.equal(calls, 1);
+    assert.notEqual(AGY_PREDEFINED_MODELS.DEFAULT, 'auto');
+  }
+});
 
 test('AGY catalog writes are rejected before persistence', async () => {
   const { service, catalog, settings } = createTestService();
@@ -429,7 +483,7 @@ test('allowed effort levels come from the provider, not from the built-in models
   // Every merged catalog carries the provider's levels for the model library,
   // weakest first, and an empty list where effort is unsupported.
   const expectedLevels: Record<LLMProvider, string[]> = {
-    agy: [],
+    agy: ['low', 'medium', 'high', 'xhigh', 'max'],
     claude: ['low', 'medium', 'high', 'xhigh', 'max', 'ultracode'],
     codex: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
     cursor: [],

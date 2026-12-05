@@ -8,7 +8,7 @@ import { AgySessionSynchronizer } from './agy-session-synchronizer.provider.js';
 import { AgySessionsProvider } from './agy-sessions.provider.js';
 import { AgySkillsProvider } from './agy-skills.provider.js';
 
-/** Registry entry for read-only Antigravity CLI sessions. */
+/** Registry entry for Antigravity CLI chat, model discovery and transcript history. */
 export class AgyProvider extends AbstractProvider {
   readonly auth = new AgyProviderAuth();
   readonly mcp = new AgyMcpProvider();

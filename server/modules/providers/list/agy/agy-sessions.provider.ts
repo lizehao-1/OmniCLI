@@ -1,7 +1,6 @@
 import { open } from 'node:fs/promises';
 
-import type { IProviderSessions } from '@/shared/interfaces.js';
-import type { FetchHistoryOptions, FetchHistoryResult, NormalizedMessage } from '@/shared/types.js';
+import type { FetchHistoryOptions, FetchHistoryResult, IProviderSessions, NormalizedMessage } from '@/shared/index.js';
 import {
   createNormalizedMessage,
   normalizeProviderTimestamp,
@@ -10,19 +9,56 @@ import {
   readOptionalString,
   resolveAgyTranscriptPath,
   sliceTailPage,
-} from '@/shared/utils.js';
+} from '@/shared/index.js';
 
 function userRequest(content: string): string {
   const request = /<USER_REQUEST>([\s\S]*?)<\/USER_REQUEST>/.exec(content);
   return (request ? request[1] : content.replace(/<(ADDITIONAL_METADATA|SYSTEM_MESSAGE)>[\s\S]*?<\/\1>/g, '')).trim();
 }
 
-/** The AGY provider uses this facet to display CLI transcripts without modifying them. */
+// Lifecycle, result summaries and usage belong to the runtime. Only step updates
+// produce incremental transcript rows; the CLI also echoes the user's prompt.
+function normalizeLiveStep(raw: unknown, sessionId: string | null): NormalizedMessage[] {
+  const step = readObjectRecord(raw);
+  if (!step || step.step_type === 'user_input') return [];
+  const base = { sessionId, provider: 'agy' as const };
+  const messages: NormalizedMessage[] = [];
+  if (typeof step.thinking_delta === 'string' && step.thinking_delta) {
+    messages.push(createNormalizedMessage({ ...base, kind: 'thinking', content: step.thinking_delta }));
+  }
+  if (typeof step.text_delta === 'string' && step.text_delta) {
+    messages.push(createNormalizedMessage({ ...base, kind: 'stream_delta', content: step.text_delta }));
+  }
+
+  const call = readObjectRecord(step.tool_use) ?? readObjectRecord(step.tool_call);
+  const fallbackId = Number.isSafeInteger(step.step_index) ? `${sessionId}_tc_${step.step_index}_0` : undefined;
+  if (call) {
+    messages.push(createNormalizedMessage({ ...base, kind: 'tool_use',
+      toolName: readOptionalString(call.name) ?? readOptionalString(call.tool_name) ?? 'Tool',
+      toolId: readOptionalString(call.id) ?? readOptionalString(call.tool_call_id) ?? fallbackId,
+      toolInput: call.input ?? call.arguments ?? call.args ?? {},
+    }));
+  }
+  const result = readObjectRecord(step.tool_result);
+  if (result || typeof step.tool_result === 'string') {
+    const output = result ? result.content ?? result.output ?? result.result ?? '' : step.tool_result;
+    messages.push(createNormalizedMessage({ ...base, kind: 'tool_result',
+      toolId: readOptionalString(result?.tool_use_id) ?? readOptionalString(result?.tool_call_id)
+        ?? readOptionalString(result?.id) ?? readOptionalString(call?.id) ?? fallbackId,
+      content: typeof output === 'string' ? output : JSON.stringify(output),
+      isError: result?.is_error === true,
+    }));
+  }
+  return messages;
+}
+
+/** The AGY provider uses this facet for live steps and read-only CLI history. */
 export class AgySessionsProvider implements IProviderSessions {
   constructor(private readonly brainDir?: string) {}
 
   normalizeMessage(raw: unknown, sessionId: string | null): NormalizedMessage[] {
     const step = readObjectRecord(raw);
+    if (step?.event === 'step_update') return normalizeLiveStep(step.step_update, sessionId);
     if (!step || !Number.isSafeInteger(step.step_index)) return [];
 
     const index = step.step_index;

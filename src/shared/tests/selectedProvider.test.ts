@@ -28,10 +28,10 @@ test('a stored provider is read back', () => {
   assert.equal(readSelectedProvider(), 'codex');
 });
 
-test('visiting read-only AGY history preserves the default for interactive chats', () => {
+test('AGY can replace the default provider for new chats', () => {
   writeSelectedProvider('codex');
   writeSelectedProvider('agy');
-  assert.equal(readSelectedProvider(), 'codex');
+  assert.equal(readSelectedProvider(), 'agy');
 });
 
 test('a value that is not a known provider falls back instead of being trusted', () => {

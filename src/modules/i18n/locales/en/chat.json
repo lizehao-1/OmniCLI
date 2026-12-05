@@ -13,11 +13,6 @@
     "markdownShort": "MD",
     "textShort": "TXT"
   },
-  "agyHistory": {
-    "hint": "AGY sessions are read-only in Web Chat. To continue interactively, use agy --danger in the Shell tab.",
-    "openShell": "Open Shell",
-    "empty": "No messages in this AGY session."
-  },
   "messageTypes": {
     "agy": "Antigravity",
     "user": "U",
@@ -214,6 +209,7 @@
     "routeSessionUnresolved": "This conversation is still loading. Please wait a moment, or reopen it from the sidebar, then send again."
   },
   "composer": {
+    "attachmentsUnsupported": "Remove attachments before sending to {{provider}}.",
     "reasoning": "Reasoning",
     "model": "Model",
     "effortDefault": "Default",
@@ -248,6 +244,7 @@
       "google": "by Google"
     },
     "readyPrompt": {
+      "agy": "Start a conversation with Antigravity using {{model}}.",
       "claude": "Ready to use Claude with {{model}}. Start typing your message below.",
       "cursor": "Ready to use Cursor with {{model}}. Start typing your message below.",
       "codex": "Ready to use Codex with {{model}}. Start typing your message below.",
@@ -335,7 +332,10 @@
       "restartTitle": "Restart Shell",
       "connect": "Continue in Shell",
       "connectTitle": "Connect to shell",
-      "quickLaunch": "Run {{command}}"
+      "quickLaunch": "Run {{command}}",
+      "resumeAgy": "Resume AGY",
+      "continueInShell": "Continue in Shell",
+      "resumeUnavailable": "Provider session ID unavailable"
     },
     "loading": "Loading terminal...",
     "connecting": "Connecting to shell...",
@@ -499,6 +499,7 @@
     "close": "Close"
   },
   "modelLibrary": {
+    "cliManaged": "Managed by the CLI",
     "effortLevels": "Reasoning levels",
     "effortLevelsHint": "Select the reasoning-effort levels this model accepts. If none are selected, no effort level can be chosen for this model in the composer.",
     "effortSummary": "Reasoning: {{levels}}",

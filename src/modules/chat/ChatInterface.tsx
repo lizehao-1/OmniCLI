@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowDownIcon, Terminal } from 'lucide-react';
+import { ArrowDownIcon } from 'lucide-react';
 
 import { useTasksSettings } from '@/modules/task-master';
 import { usePaletteOpsRegister } from '@/modules/command-palette';
@@ -44,7 +44,6 @@ type ChatInterfaceProps = {
   onNavigateToSession?: (targetSessionId: string, options?: SessionNavigationOptions) => void;
   onSessionEstablished?: (sessionId: string, context: SessionEstablishedContext) => void;
   onShowSettings?: () => void;
-  onOpenShell?: () => void;
   showRawParameters?: boolean;
   showThinking?: boolean;
   sendByCtrlEnter?: boolean;
@@ -70,7 +69,6 @@ function ChatInterface({
   onNavigateToSession,
   onSessionEstablished,
   onShowSettings,
-  onOpenShell,
   showRawParameters,
   showThinking,
   sendByCtrlEnter,
@@ -189,7 +187,6 @@ function ChatInterface({
     newSessionTrigger,
     currentSessionId,
   });
-  const readOnly = provider === 'agy';
 
   // Brand-new conversation: the composer allocated a stable session id via
   // the session gateway before the first send. Record it locally and put it
@@ -309,7 +306,7 @@ function ChatInterface({
     beginEditMessage,
     cancelEditMessage,
   } = useChatComposerState({
-    selectedProject: readOnly ? null : selectedProject,
+    selectedProject,
     selectedSession,
     currentSessionId,
     newSessionTrigger,
@@ -347,7 +344,6 @@ function ChatInterface({
   const handleWebSocketReconnect = useCallback(async () => {
     if (!selectedProject || !selectedSession) return;
     await requestLatestMessages(selectedSession.id, isActive);
-    if (readOnly) return;
     statusCheckSentAtRef.current.set(selectedSession.id, Date.now());
     sendMessage({
       type: 'chat.subscribe',
@@ -356,7 +352,7 @@ function ChatInterface({
         lastSeq: lastSeqRef.current.get(selectedSession.id) ?? 0,
       }],
     });
-  }, [isActive, readOnly, requestLatestMessages, selectedProject, selectedSession, sendMessage]);
+  }, [isActive, requestLatestMessages, selectedProject, selectedSession, sendMessage]);
 
   useChatRealtimeHandlers({
     isActive,
@@ -385,7 +381,6 @@ function ChatInterface({
   // composer: append it after a separating space, then focus the textarea with
   // the caret at the end once React has rendered the new value.
   const insertComposerText = useCallback((text: string) => {
-    if (readOnly) return;
     setInput((previous) => {
       const separator = previous && !/\s$/.test(previous) ? ' ' : '';
       return `${previous}${separator}${text}`;
@@ -399,12 +394,12 @@ function ChatInterface({
       const caretPosition = textarea.value.length;
       textarea.setSelectionRange(caretPosition, caretPosition);
     });
-  }, [readOnly, setInput, textareaRef]);
+  }, [setInput, textareaRef]);
 
   usePaletteOpsRegister({ insertComposerText });
 
   useEscapeToAbortSession({
-    canAbortSession: !readOnly && canAbortSession,
+    canAbortSession,
     onAbortSession: handleAbortSession,
     composerRef: textareaRef,
   });
@@ -437,7 +432,7 @@ function ChatInterface({
     }
   }, [onNavigateToSession, selectedSession?.id]);
 
-  const boundScheduleSessionId = readOnly ? null : selectedSession?.id || currentSessionId || null;
+  const boundScheduleSessionId = selectedSession?.id || currentSessionId || null;
   const scheduledSessionId = routeSessionId && routeSessionId !== boundScheduleSessionId ? null : boundScheduleSessionId;
   const { scheduledMessages, schedule: scheduleMessage, cancel: cancelScheduledMessage } =
     useScheduledMessages(scheduledSessionId, subscribe);
@@ -512,7 +507,7 @@ function ChatInterface({
 
 
   return (
-    <PermissionContext.Provider value={readOnly ? null : permissionContextValue}>
+    <PermissionContext.Provider value={permissionContextValue}>
       <div className="flex h-full min-h-0 flex-col">
         <MarkdownWorkspaceContext.Provider value={markdownWorkspaceValue}>
           <TranscriptSessionContext.Provider value={transcriptSessionValue}>
@@ -561,15 +556,15 @@ function ChatInterface({
               createDiff={createDiff}
               onFileOpen={onFileOpen}
               onShowSettings={onShowSettings}
-              onGrantToolPermission={readOnly ? undefined : handleGrantToolPermission}
+              onGrantToolPermission={handleGrantToolPermission}
               showRawParameters={showRawParameters}
               showThinking={showThinking}
               selectedProject={selectedProject}
               // Editing replaces the turn and everything after it, so it is only
               // offered when the session is idle — a half-truncated transcript with
               // a live stream writing into it is not recoverable.
-              onEditMessage={!readOnly && supportsMessageEditing && !isProcessing ? beginEditMessage : undefined}
-              onForkFromMessage={!readOnly && supportsSessionForking ? handleForkFromMessage : undefined}
+              onEditMessage={supportsMessageEditing && !isProcessing ? beginEditMessage : undefined}
+              onForkFromMessage={supportsSessionForking ? handleForkFromMessage : undefined}
               onLoadFullTranscript={loadFullTranscript}
             />
           </TranscriptSessionContext.Provider>
@@ -590,18 +585,7 @@ function ChatInterface({
             </div>
           )}
 
-          {readOnly ? (
-            <aside className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-border px-4 py-2 text-xs text-muted-foreground">
-              <span>{t('agyHistory.hint')}</span>
-              {onOpenShell && (
-                <button type="button" onClick={onOpenShell}
-                  className="inline-flex items-center gap-1 rounded px-1 py-1 font-medium text-violet-700 hover:underline dark:text-violet-300">
-                  <Terminal aria-hidden="true" className="size-3.5" />
-                  {t('agyHistory.openShell')}
-                </button>
-              )}
-            </aside>
-          ) : <ChatComposer
+        <ChatComposer
           pendingPermissionRequests={pendingPermissionRequests}
           handlePermissionDecision={handlePermissionDecision}
           handleGrantToolPermission={handleGrantToolPermission}
@@ -680,11 +664,11 @@ function ChatInterface({
           isTextareaExpanded={isTextareaExpanded}
           sendByCtrlEnter={sendByCtrlEnter}
           supportsSideQuestions={supportsSideQuestions}
-        />}
+        />
         </div>
       </div>
 
-      {!readOnly && <CommandResultModal
+      <CommandResultModal
         payload={commandModalPayload}
         onClose={closeCommandModal}
         providerModelCatalog={providerModelCatalog}
@@ -693,7 +677,7 @@ function ChatInterface({
         activeProviderModel={currentProviderModel}
         savesPickOnSession={savesPickOnSession}
         onSelectProviderModel={selectProviderModel}
-      />}
+      />
     </PermissionContext.Provider>
   );
 }

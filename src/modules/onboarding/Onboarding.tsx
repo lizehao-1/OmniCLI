@@ -2,7 +2,7 @@ import { Check, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { InteractiveProvider } from '@/shared/types';
+import type { ConfigurableProvider } from '@/shared/types';
 import { api, readApiErrorMessage } from '@/shared/api';
 import { ProviderLoginModal, useProviderAuthStatus } from '@/modules/provider-auth';
 import AgentConnectionsStep from '@/modules/onboarding/AgentConnectionsStep';
@@ -31,14 +31,14 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
   const [gitEmail, setGitEmail] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-  const [activeLoginProvider, setActiveLoginProvider] = useState<InteractiveProvider | null>(null);
+  const [activeLoginProvider, setActiveLoginProvider] = useState<ConfigurableProvider | null>(null);
   const {
     providerAuthStatus,
     checkProviderAuthStatus,
     refreshProviderAuthStatuses,
   } = useProviderAuthStatus();
 
-  const previousActiveLoginProviderRef = useRef<InteractiveProvider | null | undefined>(undefined);
+  const previousActiveLoginProviderRef = useRef<ConfigurableProvider | null | undefined>(undefined);
 
   const loadGitConfig = useCallback(async () => {
     try {
@@ -78,7 +78,7 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
     }
   }, [activeLoginProvider, refreshProviderAuthStatuses]);
 
-  const handleProviderLoginOpen = (provider: InteractiveProvider) => {
+  const handleProviderLoginOpen = (provider: ConfigurableProvider) => {
     setActiveLoginProvider(provider);
   };
 

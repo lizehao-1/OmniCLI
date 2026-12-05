@@ -32,6 +32,7 @@ type UseShellConnectionOptions = {
 
 type UseShellConnectionResult = {
   isConnected: boolean;
+  isPtyReady: boolean;
   isConnecting: boolean;
   claudeLaunchColorScheme: 'light' | 'dark' | null;
   closeSocket: () => void;
@@ -58,6 +59,8 @@ export function useShellConnection({
 }: UseShellConnectionOptions): UseShellConnectionResult {
   const [isConnected, setIsConnected] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
+  // The websocket may remain open even when init fails; only a server PTY banner enables launches.
+  const [readySocket, setReadySocket] = useState<WebSocket | null>(null);
   // The theme the server says the Claude CLI in this pty was launched for. Only
   // the server knows it: a reconnect can reattach to a CLI started in another
   // theme. Null when the pty runs anything else or no socket is open.
@@ -93,8 +96,7 @@ export function useShellConnection({
   );
 
   const handleSocketMessage = useCallback(
-    (rawPayload: string) => {
-      const message = parseShellMessage(rawPayload);
+    (rawPayload: string, message: ReturnType<typeof parseShellMessage>) => {
       if (!message) {
         console.error('[Shell] Error handling WebSocket message:', rawPayload);
         return;
@@ -147,10 +149,12 @@ export function useShellConnection({
 
         const socket = new WebSocket(wsUrl);
         wsRef.current = socket;
+        let awaitingInitBanner = false;
+        let projectPath = '';
 
         socket.onopen = () => {
           window.setTimeout(() => {
-            if (socket.readyState !== WebSocket.OPEN) return;
+            if (wsRef.current !== socket || socket.readyState !== WebSocket.OPEN) return;
             const currentTerminal = terminalRef.current;
             const currentFitAddon = fitAddonRef.current;
             const currentProject = selectedProjectRef.current;
@@ -162,9 +166,11 @@ export function useShellConnection({
             const forceRestart = forceRestartOnInitRef.current;
             forceRestartOnInitRef.current = false;
 
+            projectPath = currentProject.fullPath || currentProject.path || '';
+            awaitingInitBanner = isPlainShellRef.current && !initialCommandRef.current;
             sendSocketMessage(socket, {
               type: 'init',
-              projectPath: currentProject.fullPath || currentProject.path || '',
+              projectPath,
               sessionId: isPlainShellRef.current ? null : selectedSessionRef.current?.id || null,
               hasSession: isPlainShellRef.current ? false : Boolean(selectedSessionRef.current),
               provider: isPlainShellRef.current ? 'plain-shell' : (selectedSessionRef.current?.__provider || readSelectedProvider()),
@@ -179,7 +185,7 @@ export function useShellConnection({
               // Launch-time too: a CLI picks its colours when it starts.
               colorScheme: isDarkModeRef.current ? 'dark' : 'light',
             });
-            // Enable PTY input only after the init frame is queued on this socket.
+            // Show the terminal, including any init error; this is not yet a PTY acknowledgement.
             setIsConnected(true);
             setIsConnecting(false);
             connectingRef.current = false;
@@ -187,11 +193,28 @@ export function useShellConnection({
         };
 
         socket.onmessage = (event) => {
+          if (wsRef.current !== socket) return;
           const rawPayload = typeof event.data === 'string' ? event.data : String(event.data ?? '');
-          handleSocketMessage(rawPayload);
+          const message = parseShellMessage(rawPayload);
+          if (awaitingInitBanner && (message?.type === 'output' || message?.type === 'error')) {
+            // The server sends these exact first output frames after spawn or reattach. Never
+            // accept a later prompt or buffered terminal output as a successful init.
+            awaitingInitBanner = false;
+            const attached = message.type === 'output' && (
+              message.data === `\x1b[36mInteractive shell ready in: ${projectPath}\x1b[0m\r\n` ||
+              message.data === '\x1b[36m[Reconnected to existing session]\x1b[0m\r\n'
+            );
+            if (attached) setReadySocket(socket);
+          }
+          const exited = message?.type === 'output' && typeof message.data === 'string' &&
+            message.data.startsWith('\r\n\x1b[33mProcess exited with code ');
+          if (message?.type === 'error' || exited) setReadySocket(null);
+          handleSocketMessage(rawPayload, message);
         };
 
         socket.onclose = () => {
+          if (wsRef.current && wsRef.current !== socket) return;
+          setReadySocket(null);
           setIsConnected(false);
           setIsConnecting(false);
           setClaudeLaunchColorScheme(null);
@@ -200,6 +223,9 @@ export function useShellConnection({
         };
 
         socket.onerror = () => {
+          if (wsRef.current !== socket) return;
+          awaitingInitBanner = false;
+          setReadySocket(null);
           setIsConnected(false);
           setIsConnecting(false);
           connectingRef.current = false;
@@ -246,6 +272,7 @@ export function useShellConnection({
     }
 
     closeSocket();
+    setReadySocket(null);
     clearTerminalScreen();
     setIsConnected(false);
     setIsConnecting(false);
@@ -270,6 +297,7 @@ export function useShellConnection({
 
   return {
     isConnected,
+    isPtyReady: Boolean(readySocket && readySocket === wsRef.current),
     isConnecting,
     claudeLaunchColorScheme,
     closeSocket,

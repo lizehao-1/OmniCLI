@@ -338,14 +338,14 @@ export function useChatComposerState({
   // Prefer the stable backend-allocated id (selectedSession.id) but fall back
   // to currentSessionId for a just-established session that hasn't been
   // handed back to the parent's `selectedSession` prop yet.
-  const sessionKey = provider === 'agy' ? null : selectedSession?.id || currentSessionId || null;
+  const sessionKey = selectedSession?.id || currentSessionId || null;
   // Always the composer's own `sendMessage`, never `useWebSocket()` directly,
   // which throws outside a provider and would break the composer's tests.
   const askSideQuestion = useAskSideQuestion(sendMessage);
   // The chat scope a draft belongs to: the open session, or the project for a
   // chat that has not been sent yet and so has no session id. Drafts used to be
   // keyed by project alone, so every session in a project shared one draft.
-  const draftScope = provider === 'agy' ? null : routeSessionId ?? sessionKey ?? (selectedProjectId ? `project:${selectedProjectId}` : null);
+  const draftScope = routeSessionId ?? sessionKey ?? (selectedProjectId ? `project:${selectedProjectId}` : null);
   const draftScopeRef = useRef(draftScope);
   draftScopeRef.current = draftScope;
   // Edits made while a submit is in progress are counted per draft scope.
@@ -571,7 +571,7 @@ export function useChatComposerState({
   const executeCommand = useCallback(
     async (command: SlashCommand, rawInput?: string, options?: { preserveInput?: boolean }) => {
       const effectiveInput = rawInput ?? input;
-      if (provider === 'agy' || !command || !selectedProject || refuseUnresolvedRouteSession()) {
+      if (!command || !selectedProject || refuseUnresolvedRouteSession()) {
         return;
       }
       const scope = draftScopeRef.current;
@@ -744,6 +744,7 @@ export function useChatComposerState({
   // limits are checked in one place and every refused file is reported. Each
   // attempt replaces the notice, so it always describes the latest one.
   const handleAttachmentFiles = useCallback((files: File[]) => {
+    if (provider === 'agy') return;
     const accepted: File[] = [];
     const rejections: AttachmentRejection[] = [];
     let freeSlots = Math.max(0, MAX_CHAT_ATTACHMENT_COUNT - attachedFiles.length);
@@ -770,7 +771,7 @@ export function useChatComposerState({
     if (accepted.length > 0) {
       setAttachedFiles((previous) => [...previous, ...accepted]);
     }
-  }, [attachedFiles]);
+  }, [attachedFiles, provider]);
 
   const dismissAttachmentRejections = useCallback(() => {
     setAttachmentRejections([]);
@@ -806,6 +807,7 @@ export function useChatComposerState({
   // before `onDrop` (and `maxFiles` refuses the whole drop, not just the extra
   // files), so `handleAttachmentFiles` applies both limits itself and reports them.
   const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
+    disabled: provider === 'agy',
     onDrop: (acceptedFiles) => handleAttachmentFiles(acceptedFiles),
     noClick: true,
     noKeyboard: true,
@@ -816,24 +818,28 @@ export function useChatComposerState({
   // queued message keeps the provider settings it was composed under even if
   // it is later dispatched outside this composer (app-level auto-send).
   const buildSendOptions = useCallback((currentInput: string): QueuedSendOptions => {
-    // History-only providers have no tool permissions or send settings.
+    const selection = {
+      model: currentProviderModel,
+      effort: currentProviderEffort,
+      permissionMode: resolvePermissionModeForProvider(provider, permissionMode),
+      sessionSummary: getNotificationSessionSummary(selectedSession, currentInput),
+    };
+    // AGY's mode controls approval. An explicit skipPermissions flag would override it.
+    if (provider === 'agy') return selection;
     const defaultSettings = {
       allowedTools: [],
       disallowedTools: [],
       skipPermissions: false,
     };
-    const toolsSettings = provider === 'agy' ? defaultSettings : readUserPreference(
+    const toolsSettings = readUserPreference(
       PROVIDER_PERMISSION_PREFERENCE_KEYS[provider],
       defaultSettings,
     );
 
     return {
-      model: currentProviderModel,
-      effort: currentProviderEffort,
-      permissionMode: resolvePermissionModeForProvider(provider, permissionMode),
+      ...selection,
       toolsSettings,
       skipPermissions: toolsSettings?.skipPermissions || false,
-      sessionSummary: getNotificationSessionSummary(selectedSession, currentInput),
     };
   }, [
     currentProviderEffort,
@@ -1227,11 +1233,17 @@ export function useChatComposerState({
       submitOptions?: SubmitOptions,
     ) => {
       event.preventDefault();
-      if (provider === 'agy') return;
       const sendNewSessionTrigger = newSessionTriggerRef.current;
       const currentInput = queuedSubmission?.content ?? inputValueRef.current;
       const currentAttachments = queuedSubmission?.attachments ?? attachedFiles;
       const previouslyUploadedAttachments = queuedSubmission?.uploadedAttachments ?? [];
+      // Files picked before switching providers remain removable; never upload them or send partial text.
+      if (provider === 'agy' && (currentAttachments.length || previouslyUploadedAttachments.length)) {
+        addMessage({ type: 'error', timestamp: new Date(), content: t('composer.attachmentsUnsupported', {
+          provider: 'Antigravity', defaultValue: 'Remove attachments before sending to {{provider}}.',
+        }) });
+        return;
+      }
       if (
         (
           !currentInput.trim()
@@ -2024,7 +2036,7 @@ export function useChatComposerState({
     getRootProps,
     getInputProps,
     isDragActive,
-    openAttachmentPicker: open,
+    openAttachmentPicker: provider === 'agy' ? undefined : open,
     handleSubmit,
     handleSendMenuChoice,
     backgroundSendPrompt,

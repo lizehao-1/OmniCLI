@@ -935,16 +935,8 @@
   "about": {
     "tagline": "开源 AI 编程助手界面",
     "starOnGitHub": "在 GitHub 上点亮 Star",
-    "docs": "文档",
-    "hostedTitle": "试用 CloudCLI 托管版",
-    "hostedDescription": "团队协作、共享 MCP 配置、跨环境设置同步，以及托管基础设施。",
-    "learnMore": "了解更多",
-    "proFeaturesTitle": "CloudCLI Pro 功能",
-    "syncSettingsTitle": "设置同步",
-    "syncSettingsDescription": "在所有环境中同步您的偏好设置、MCP 配置和主题。",
-    "teamManagementTitle": "团队管理",
-    "teamManagementDescription": "为团队提供多用户支持、基于角色的访问控制和共享项目。",
-    "licensed": "采用 AGPL-3.0 许可证",
+    "attributionTitle": "上游项目与许可证",
+    "attribution": "OmniCLI 是基于 siteboon/claudecodeui 修改的分支，依据 GNU Affero 通用公共许可证第 3 版或更高版本（GNU AGPL-3.0）分发。",
     "proCta": "CloudCLI Pro 专享"
   }
 }

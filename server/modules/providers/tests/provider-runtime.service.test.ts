@@ -82,14 +82,22 @@ test('providerRegistry owns one runtime for every registered provider', () => {
   assert.equal(providers.every((provider) => typeof provider.runtime.abort === 'function'), true);
 });
 
-test('AGY chat reports the shell command and terminates the run', async () => {
-  const service = createService([providerRegistry.resolveProvider('agy')]);
+test('AGY dispatch supplies the native resume id and live step normalizer', async () => {
+  const provider = providerRegistry.resolveProvider('agy');
+  const service = createService([{ ...provider, runtime: createRuntime({
+    async run(_command, options, writer, context) {
+      assert.equal(context.resolveProviderSessionId(options.sessionId), 'native-app');
+      for (const frame of context.normalizeMessage({ event: 'step_update', step_update: {
+        step_type: 'agent_response', text_delta: 'OK',
+      } }, options.sessionId)) writer.send(frame);
+    },
+    abort: (id) => id === 'app',
+  }) }]);
   const frames: unknown[] = [];
-  await service.getRunner('agy')('hello', { sessionId: 'fixture' }, { send: (frame) => frames.push(frame) });
-  assert.equal(frames.length, 2);
-  assert.partialDeepStrictEqual(frames[0], { kind: 'error', sessionId: 'fixture', provider: 'agy' });
-  assert.match((frames[0] as { content: string }).content, /read-only.*Shell tab.*agy --danger/);
-  assert.partialDeepStrictEqual(frames[1], { kind: 'complete', success: false, exitCode: 1 });
+  await service.getRunner('agy')('hello', { sessionId: 'app' }, { send: (frame) => frames.push(frame) });
+  assert.equal(frames.length, 1);
+  assert.partialDeepStrictEqual(frames[0], { kind: 'stream_delta', sessionId: 'app', provider: 'agy', content: 'OK' });
+  assert.equal(await service.abort('agy', 'app'), true);
 });
 
 test('dispatches runs and aborts through the runtime owned by providerRegistry', async () => {

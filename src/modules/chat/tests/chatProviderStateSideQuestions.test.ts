@@ -77,7 +77,7 @@ afterEach(() => {
   vi.resetModules();
 });
 
-test('browsing AGY uses the session provider without changing the provider for new chats', async () => {
+test('opening AGY restores the session selection and remembers its provider for new chats', async () => {
   const { useChatProviderState } = await import('@/modules/chat/hooks/useChatProviderState');
   const { api } = await import('@/shared/api');
   const loadModel = vi.mocked(api.providers.sessionActiveModel);
@@ -89,11 +89,11 @@ test('browsing AGY uses the session provider without changing the provider for n
     { initialProps: { session: { id: 'agy-1', provider: 'agy' } as ProjectSession | null } },
   );
   assert.equal(result.current.provider, 'agy');
-  assert.equal(readSelectedProvider(), 'codex');
-  assert.equal(loadModel.mock.calls.length, 0);
+  await waitFor(() => assert.equal(readSelectedProvider(), 'agy'));
+  assert.deepEqual(loadModel.mock.calls.map(([provider, sessionId]) => [provider, sessionId]), [['agy', 'agy-1']]);
 
   rerender({ session: null });
-  assert.equal(result.current.provider, 'codex');
+  assert.equal(result.current.provider, 'agy');
 });
 
 test('supportsSideQuestions is false before the capability matrix has loaded', async () => {
