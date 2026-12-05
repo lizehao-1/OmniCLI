@@ -783,17 +783,24 @@ test('resolveResumeModel never consults provider-global state', async () => {
 });
 
 test('preserves saved custom model settings when a discovered settings entry has the same ID', async () => {
-  const { service } = createTestService({
-    predefined: {
-      claude: {
-        OPTIONS: [
-          { value: 'gateway/primary', label: 'Discovered Primary', isDiscovered: true },
-          { value: 'gateway/secondary', label: 'Discovered Secondary', isDiscovered: true },
-          { value: 'sonnet', label: 'Sonnet' },
-        ],
-        DEFAULT: 'gateway/primary',
+  const discoveredCatalog: ProviderModelsDefinition = {
+    OPTIONS: [
+      { value: 'gateway/primary', label: 'Discovered Primary', isDiscovered: true },
+      { value: 'gateway/secondary', label: 'Discovered Secondary', isDiscovered: true },
+      { value: 'sonnet', label: 'Sonnet' },
+    ],
+    DEFAULT: 'gateway/primary',
+  };
+  const service = createProviderModelsService({
+    catalog: createCatalogStore(),
+    sessions: createSessionStore(),
+    settings: createSettingsStore(),
+    resolveProvider: () => ({
+      models: {
+        getSupportedModels: async () => discoveredCatalog,
+        getCurrentActiveModel: async () => buildDefaultProviderCurrentActiveModel(discoveredCatalog),
       },
-    },
+    }),
   });
 
   // Users can create a custom override for a discovered model ID to configure effort levels.
