@@ -541,6 +541,7 @@ export const loadClaudeModelsFromSettings = async (
       pickerOptions.push({
         value: modelId,
         label,
+        isDiscovered: true,
         ...(description ? { description } : {}),
         ...(effort ? { effort } : {}),
       });
