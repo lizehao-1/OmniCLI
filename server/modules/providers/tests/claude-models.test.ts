@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 
 import {
@@ -6,6 +9,7 @@ import {
   CLAUDE_ULTRACODE_EFFORT,
   extractClaudeEventModel,
   findClaudeModelOption,
+  loadClaudeModelsFromSettings,
 } from '@/modules/providers/list/claude/claude-models.provider.js';
 
 const SESSION_ID = 'session-1';
@@ -152,4 +156,66 @@ test('falls back to the message model when every content hit is a placeholder', 
     ),
     'claude-sonnet-5',
   );
+});
+
+test('loads modelPicker options and effort capabilities from Claude settings.json when replaceBuiltInOptions is true', async () => {
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'omnicli-claude-models-'));
+  const settingsPath = path.join(tempDir, 'settings.json');
+  try {
+    await fs.writeFile(settingsPath, JSON.stringify({
+      model: 'auto/gpt-6.2-astra',
+      env: {
+        CLAUDE_CODE_MODEL_CAPABILITIES: 'auto/gpt-6.2-astra=effort,xhigh_effort,max_effort;auto/fast-model=effort',
+      },
+      modelPicker: {
+        replaceBuiltInOptions: true,
+        options: [
+          { model: 'auto/gpt-6.2-astra', label: 'GPT-6.2 Astra · routing', description: 'via magpie' },
+          { model: 'auto/fast-model', label: 'Fast Model', description: 'via magpie' },
+          { model: 'opus', label: 'Opus Alias', description: 'via magpie' },
+        ],
+      },
+    }), 'utf8');
+
+    const result = await loadClaudeModelsFromSettings(settingsPath);
+    assert.equal(result.DEFAULT, 'auto/gpt-6.2-astra');
+    assert.deepEqual(result.OPTIONS.map((o) => o.value), ['auto/gpt-6.2-astra', 'auto/fast-model', 'opus']);
+    assert.equal(result.OPTIONS[0].label, 'GPT-6.2 Astra · routing');
+    assert.deepEqual(
+      result.OPTIONS[0].effort?.values.map((v) => v.value),
+      ['low', 'medium', 'high', 'xhigh', 'max'],
+    );
+    assert.deepEqual(
+      result.OPTIONS[1].effort?.values.map((v) => v.value),
+      ['low', 'medium', 'high'],
+    );
+    assert.ok(result.OPTIONS[2].effort?.values.some((v) => v.value === 'xhigh'));
+  } finally {
+    await fs.rm(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('prepends modelPicker options before built-ins when replaceBuiltInOptions is false and falls back on missing file', async () => {
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'omnicli-claude-models-'));
+  const settingsPath = path.join(tempDir, 'settings.json');
+  try {
+    const missing = await loadClaudeModelsFromSettings(path.join(tempDir, 'missing.json'));
+    assert.deepEqual(missing, CLAUDE_PREDEFINED_MODELS);
+
+    await fs.writeFile(settingsPath, JSON.stringify({
+      modelPicker: {
+        replaceBuiltInOptions: false,
+        options: [
+          { model: 'custom/my-model', label: 'My Gateway Model' },
+        ],
+      },
+    }), 'utf8');
+
+    const merged = await loadClaudeModelsFromSettings(settingsPath);
+    assert.equal(merged.OPTIONS[0].value, 'custom/my-model');
+    assert.equal(merged.DEFAULT, 'custom/my-model');
+    assert.ok(merged.OPTIONS.some((o) => o.value === 'sonnet'));
+  } finally {
+    await fs.rm(tempDir, { recursive: true, force: true });
+  }
 });
