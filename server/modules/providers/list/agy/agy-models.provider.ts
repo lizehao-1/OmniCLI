@@ -51,7 +51,7 @@ export const AGY_PREDEFINED_MODELS: ProviderModelsDefinition = {
 
 async function readAgyModels(): Promise<string> {
   const { stdout } = await execFileAsync(resolveAgyExecutable(), ['models'], {
-    encoding: 'utf8', shell: false, windowsHide: true, timeout: 6_000, killSignal: 'SIGKILL', maxBuffer: 1024 * 1024,
+    encoding: 'utf8', shell: false, windowsHide: true, timeout: 15_000, killSignal: 'SIGKILL', maxBuffer: 1024 * 1024,
   });
   return stdout;
 }
