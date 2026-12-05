@@ -167,11 +167,14 @@ test('AGY lists TSV models on demand, coalesces reads and refreshes after five m
   let listing = [
     'Fetching available models...',
     'gemini-4-neon-xhigh\tGemini 4 Neon (XHigh)',
+    'gemini-4-neon-high\tGemini 4 Neon (High)',
     'gemini-4-neon-xhigh\tDuplicate',
     'bad row\tNot a model id',
     'missing-label\t',
     'orphan',
     'claude-sonnet-5-5-high\tClaude Sonnet 5.5 (High)',
+    'claude-sonnet-5-5-low\tClaude Sonnet 5.5 (Low)',
+    'gemini-pro-orchestrator\tOrchestrator (Carbon)',
   ].join('\r\n');
   const adapter = new AgyProviderModels(async () => { calls++; return listing; }, () => now);
   const service = createProviderModelsService({
@@ -185,10 +188,17 @@ test('AGY lists TSV models on demand, coalesces reads and refreshes after five m
   assert.deepEqual(active, { model: catalog.DEFAULT, isFallback: true });
   assert.deepEqual(catalog.OPTIONS.map(({ value, label }) => [value, label]), [
     ['gemini-4-neon-xhigh', 'Gemini 4 Neon (XHigh)'],
+    ['gemini-4-neon-high', 'Gemini 4 Neon (High)'],
     ['claude-sonnet-5-5-high', 'Claude Sonnet 5.5 (High)'],
+    ['claude-sonnet-5-5-low', 'Claude Sonnet 5.5 (Low)'],
+    ['gemini-pro-orchestrator', 'Orchestrator (Carbon)'],
   ]);
+  // Per-family effort scoping: only levels actually offered by that model family are exposed.
   assert.equal(catalog.OPTIONS[0].effort?.default, 'xhigh');
-  assert.deepEqual(catalog.OPTIONS[0].effort?.values.map(({ value }) => value), catalog.EFFORT_LEVELS);
+  assert.deepEqual(catalog.OPTIONS[0].effort?.values.map(({ value }) => value), ['high', 'xhigh']);
+  assert.equal(catalog.OPTIONS[2].effort?.default, 'high');
+  assert.deepEqual(catalog.OPTIONS[2].effort?.values.map(({ value }) => value), ['low', 'high']);
+  assert.equal(catalog.OPTIONS[4].effort, undefined);
 
   now = 299_999;
   assert.equal((await adapter.getSupportedModels()).DEFAULT, catalog.DEFAULT);

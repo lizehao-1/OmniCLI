@@ -9,18 +9,43 @@ import { providerCapabilitiesService } from '../../services/provider-capabilitie
 const execFileAsync = promisify(execFile);
 const CACHE_MS = 5 * 60_000;
 
-function modelOption(value: string, label: string): ProviderModelOption {
-  const levels = providerCapabilitiesService.getProviderCapabilities('agy').effortLevels;
-  const preset = levels.find((level) => value.endsWith(`-${level}`));
+const FALLBACK_NEON_LEVELS = ['low', 'medium', 'high', 'xhigh'] as const;
+
+function splitEffortSuffix(
+  modelId: string,
+  knownLevels: readonly string[],
+): { family: string; level: string } | null {
+  for (const level of knownLevels) {
+    const suffix = `-${level}`;
+    if (modelId.endsWith(suffix) && modelId.length > suffix.length) {
+      return { family: modelId.slice(0, -suffix.length), level };
+    }
+  }
+  return null;
+}
+
+function buildModelOption(
+  value: string,
+  label: string,
+  familyLevels: readonly string[] | undefined,
+  preset: string | undefined,
+): ProviderModelOption {
+  if (!preset || !familyLevels || familyLevels.length === 0) {
+    return { value, label };
+  }
   return {
-    value, label,
-    effort: { ...(preset ? { default: preset } : {}), values: levels.map((level) => ({ value: level })) },
+    value,
+    label,
+    effort: {
+      default: preset,
+      values: familyLevels.map((level) => ({ value: level })),
+    },
   };
 }
 
 /** Verified fallback used by the model adapter and provider capability tests. */
 export const AGY_PREDEFINED_MODELS: ProviderModelsDefinition = {
-  OPTIONS: [modelOption('gemini-4-neon-high', 'Gemini 4 Neon (High)')],
+  OPTIONS: [buildModelOption('gemini-4-neon-high', 'Gemini 4 Neon (High)', FALLBACK_NEON_LEVELS, 'high')],
   DEFAULT: 'gemini-4-neon-high',
 };
 
@@ -32,16 +57,45 @@ async function readAgyModels(): Promise<string> {
 }
 
 function parseModelListing(output: string): ProviderModelsDefinition | null {
-  const options = new Map<string, ProviderModelOption>();
+  const knownLevels = providerCapabilitiesService.getProviderCapabilities('agy').effortLevels;
+  const rawEntries: Array<{ id: string; label: string }> = [];
+  const seen = new Set<string>();
+  const familyLevelSets = new Map<string, Set<string>>();
+
   for (const line of stripVTControlCharacters(output).split(/\r?\n/)) {
     const fields = line.split('\t');
     if (fields.length !== 2) continue;
     const [id, label] = fields.map((field) => field.trim());
-    if (!id || /\s/.test(id) || !label || options.has(id)) continue;
-    options.set(id, modelOption(id, label));
+    if (!id || /\s/.test(id) || !label || seen.has(id)) continue;
+    seen.add(id);
+    rawEntries.push({ id, label });
+
+    const parsed = splitEffortSuffix(id, knownLevels);
+    if (parsed) {
+      let set = familyLevelSets.get(parsed.family);
+      if (!set) {
+        set = new Set<string>();
+        familyLevelSets.set(parsed.family, set);
+      }
+      set.add(parsed.level);
+    }
   }
-  const rows = [...options.values()];
-  return rows.length ? { OPTIONS: rows, DEFAULT: rows[0].value } : null;
+
+  if (rawEntries.length === 0) {
+    return null;
+  }
+
+  const rows = rawEntries.map(({ id, label }) => {
+    const parsed = splitEffortSuffix(id, knownLevels);
+    if (!parsed) {
+      return buildModelOption(id, label, undefined, undefined);
+    }
+    const present = familyLevelSets.get(parsed.family);
+    const orderedLevels = knownLevels.filter((level) => present?.has(level));
+    return buildModelOption(id, label, orderedLevels, parsed.level);
+  });
+
+  return { OPTIONS: rows, DEFAULT: rows[0].value };
 }
 
 /** Registry adapter used by model pickers and session model resolution. */
