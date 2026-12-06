@@ -6,6 +6,10 @@ OmniCLI brings Antigravity (`agy`), Claude Code (CC), and Codex (GPT) into one w
 
 **Upstream attribution:** OmniCLI is a modified fork of CloudCLI UI (https://github.com/siteboon/claudecodeui), distributed under the [GNU AGPL-3.0 or later](LICENSE), including its additional Section 7 terms.
 
+[Explore the interactive demo](https://cloud.lizehao.asia/) · Fictional sessions, no login required.
+
+![Demo filtering Antigravity sessions, switching project folders and grouping by agent](docs/omnicli-session-demo.gif)
+
 ## Find a session
 
 - **By Project (Folder)** keeps sessions under their workspace. **By Agent** brings an agent’s sessions together across folders; the folder badge shows which workspace will open. **Recent** lists conversations by activity.

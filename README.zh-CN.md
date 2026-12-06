@@ -6,6 +6,10 @@ OmniCLI 将 Antigravity（`agy`）、Claude Code（CC）和 Codex（GPT）汇集
 
 **上游项目与许可证：** OmniCLI 是基于 CloudCLI UI (https://github.com/siteboon/claudecodeui) 修改的分支，依据 [GNU AGPL-3.0 或更高版本](LICENSE) 分发，并保留许可证第 7 节的附加条款。
 
+[体验交互演示](https://cloud.lizehao.asia/) · 无需登录，所有会话均为虚构示例。
+
+![筛选 AGY 会话、切换项目并按智能体分组的演示](docs/omnicli-session-demo.gif)
+
 ## 查找会话
 
 - **按项目（文件夹）**查看每个工作区的会话；**按智能体**跨项目查看同一智能体的会话。每条记录都标有所属文件夹，点击即可打开对应项目和会话。**最近**按活动时间列出对话。
